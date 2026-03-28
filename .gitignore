@@ -11,6 +11,8 @@ node_modules
 dist
 dist-ssr
 *.local
+nodeserver/log/*.log
+nodeserver/log
 
 # Editor directories and files
 .vscode/*

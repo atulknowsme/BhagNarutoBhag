@@ -7,7 +7,7 @@ import pretty from 'pino-pretty';
 
 type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 
-const nodeserverRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const nodeserverRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 const getLogDirectory = () => {
   const logDirectory = join(nodeserverRoot, 'log');

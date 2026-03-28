@@ -1,48 +1,118 @@
-import cors from '@fastify/cors';
-import Fastify from 'fastify';
+import { createServer } from 'node:http';
+
+import cors from 'cors';
+import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
+import { z } from 'zod';
 
 import { env } from './config/env.js';
+import { runMigrations } from './db/migrate.js';
 import { buildMatchmakingQueue } from './matchmaking/queue.js';
 import { buildRoomManager } from './rooms/room-manager.js';
+import { authService } from './services/auth.service.js';
+import { profileService } from './services/profile.service.js';
 import { buildLogger } from './utils/logger.js';
 
-export const buildApp = () => {
-  const app = Fastify({
-    loggerInstance: buildLogger(env.NODE_ENV, env.LOG_LEVEL),
-  });
+const usernameSchema = z.object({
+  username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
+});
 
-  void app.register(cors, {
-    origin: env.CLIENT_ORIGIN,
-    credentials: true,
+const requestOtpSchema = z.object({
+  channel: z.enum(['email', 'mobile']),
+  target: z.string().trim().min(4),
+});
+
+const verifyOtpSchema = z.object({
+  username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
+  channel: z.enum(['email', 'mobile']),
+  target: z.string().trim().min(4),
+  otp: z.string().trim().length(6),
+});
+
+export const buildApp = () => {
+  const logger = buildLogger(env.NODE_ENV, env.LOG_LEVEL);
+  const app = express();
+  const server = createServer(app);
+  const io = new SocketIOServer(server, {
+    cors: {
+      origin: env.CLIENT_ORIGIN,
+      credentials: true,
+    },
   });
 
   const roomManager = buildRoomManager();
   const matchmakingQueue = buildMatchmakingQueue(roomManager);
 
-  app.get('/health', async () => ({
-    status: 'ok',
-    service: 'bhagnarutobhag-nodeserver',
-  }));
+  app.use(
+    cors({
+      origin: env.CLIENT_ORIGIN,
+      credentials: true,
+    }),
+  );
+  app.use(express.json());
 
-  app.addHook('onReady', async () => {
-    const io = new SocketIOServer(app.server, {
-      cors: {
-        origin: env.CLIENT_ORIGIN,
-        credentials: true,
-      },
-    });
-
-    io.on('connection', (socket) => {
-      app.log.info({ socketId: socket.id }, 'socket connected');
-
-      socket.on('disconnect', () => {
-        app.log.info({ socketId: socket.id }, 'socket disconnected');
-      });
+  app.get('/health', async (_request, response) => {
+    response.json({
+      status: 'ok',
+      service: 'bhagnarutobhag-nodeserver',
     });
   });
 
-  app.log.debug(
+  app.post('/auth/username/check', async (request, response) => {
+    const parsed = usernameSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return response.status(400).json({ error: 'Invalid username payload' });
+    }
+
+    const available = await authService.isUsernameAvailable(parsed.data.username);
+    return response.json({ available });
+  });
+
+  app.post('/auth/request-otp', async (request, response) => {
+    const parsed = requestOtpSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return response.status(400).json({ error: 'Invalid OTP request payload' });
+    }
+
+    const result = await authService.requestOtp(parsed.data);
+    return response.status(201).json(result);
+  });
+
+  app.post('/auth/verify-otp', async (request, response) => {
+    const parsed = verifyOtpSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return response.status(400).json({ error: 'Invalid OTP verification payload' });
+    }
+
+    try {
+      const result = await authService.verifyOtpAndCreateAccount(parsed.data);
+      return response.status(201).json(result);
+    } catch (error) {
+      logger.warn({ error }, 'otp verification failed');
+      return response.status(400).json({ error: error instanceof Error ? error.message : 'OTP verification failed' });
+    }
+  });
+
+  app.get('/profile/:userId', async (request, response) => {
+    const userId = request.params.userId;
+    const profile = await profileService.getProfile(userId);
+
+    if (!profile) {
+      return response.status(404).json({ error: 'Profile not found' });
+    }
+
+    return response.json(profile);
+  });
+
+  io.on('connection', (socket) => {
+    logger.info({ socketId: socket.id }, 'socket connected');
+
+    socket.on('disconnect', () => {
+      logger.info({ socketId: socket.id }, 'socket disconnected');
+    });
+  });
+
+  logger.debug(
     {
       roomManagerReady: typeof roomManager.createRoom === 'function',
       matchmakingQueueReady: typeof matchmakingQueue.enqueue === 'function',
@@ -50,5 +120,10 @@ export const buildApp = () => {
     'core services initialized',
   );
 
-  return app;
+  const prepare = async () => {
+    await runMigrations();
+    logger.info('database migrations completed');
+  };
+
+  return { app, server, io, logger, prepare };
 };

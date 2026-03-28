@@ -13,16 +13,18 @@
     "test:coverage": "jest --config jest.config.ts --coverage"
   },
   "dependencies": {
-    "@fastify/cors": "^11.1.0",
+    "bhagnarutobhag-workspace": "file:..",
+    "cors": "^2.8.5",
     "dotenv": "^17.2.2",
-    "fastify": "^5.6.1",
-    "naruto-game": "file:..",
+    "express": "^5.1.0",
     "pg": "^8.16.3",
     "pino": "^9.9.4",
     "socket.io": "^4.8.1",
     "zod": "^4.1.5"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.5.2",
     "@types/pg": "^8.15.5",

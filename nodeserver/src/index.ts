@@ -2,13 +2,15 @@ import { buildApp } from './app.js';
 import { env } from './config/env.js';
 
 const start = async () => {
-  const app = buildApp();
+  const { server, logger, prepare } = buildApp();
 
   try {
-    await app.listen({ port: env.PORT, host: '0.0.0.0' });
-    app.log.info(`server listening on port ${env.PORT}`);
+    await prepare();
+    server.listen(env.PORT, '0.0.0.0', () => {
+      logger.info(`server listening on port ${env.PORT}`);
+    });
   } catch (error) {
-    app.log.error(error, 'failed to start server');
+    logger.error(error, 'failed to start server');
     process.exit(1);
   }
 };

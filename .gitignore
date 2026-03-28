@@ -24,3 +24,5 @@ nodeserver/log
 *.njsproj
 *.sln
 *.sw?
+
+nodeserver/.env

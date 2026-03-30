@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this repository should be documented in this file.
+
+## [Unreleased]
+
+### Added
+- Placeholder section for upcoming frontend and nodeserver work.
+
+### Changed
+- Hardened nodeserver auth flow with email normalization, OTP resend throttling, clearer HTTP error handling, and stricter profile route validation.
+
+## [2026-03-28]
+
+### Added
+- Nodeserver auth backbone with Postgres-backed `users`, `otp_codes`, `profiles`, and `wallets`.
+- Email OTP flow scaffolding in nodeserver services.
+- Daily file logging support for nodeserver.
+
+### Changed
+- Repo reorganized into separate `frontend/` and `nodeserver/` workspaces.
+- Backend framework direction updated to Express-based nodeserver bootstrap.
+
+## [2026-03-27]
+
+### Added
+- `AGENTS.md` contributor guide for the repository.
+- V2 planning documents for multiplayer architecture and folder structure.

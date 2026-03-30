@@ -1,43 +1,52 @@
 import { profilesRepository } from '../repositories/profiles.repository.js';
 import { usersRepository } from '../repositories/users.repository.js';
 import { otpService } from './otp.service.js';
+import { HttpError } from '../utils/http-error.js';
+
+const normalizeUsername = (username: string) => username.trim();
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
 export const authService = {
   async isUsernameAvailable(username: string) {
-    return !(await usersRepository.isUsernameTaken(username));
+    return !(await usersRepository.isUsernameTaken(normalizeUsername(username)));
   },
 
-  async requestOtp(input: { channel: 'email' | 'mobile'; target: string }) {
-    return otpService.sendOtp(input);
+  async requestOtp(input: { channel: 'email'; target: string }) {
+    return otpService.sendOtp({
+      channel: input.channel,
+      target: normalizeEmail(input.target),
+    });
   },
 
   async verifyOtpAndCreateAccount(input: {
     username: string;
-    channel: 'email' | 'mobile';
+    channel: 'email';
     target: string;
     otp: string;
   }) {
-    const isUsernameTaken = await usersRepository.isUsernameTaken(input.username);
-    const existingUser = await usersRepository.findByContact(input.channel, input.target);
+    const username = normalizeUsername(input.username);
+    const target = normalizeEmail(input.target);
+    const isUsernameTaken = await usersRepository.isUsernameTaken(username);
+    const existingUser = await usersRepository.findByContact(input.channel, target);
 
-    if (isUsernameTaken && (!existingUser || existingUser.username.toLowerCase() !== input.username.toLowerCase())) {
-      throw new Error('Username is already taken');
+    if (isUsernameTaken && (!existingUser || existingUser.username.toLowerCase() !== username.toLowerCase())) {
+      throw new HttpError(409, 'Username is already taken');
     }
 
     const verification = await otpService.verifyOtp({
       channel: input.channel,
-      target: input.target,
+      target,
       otp: input.otp,
     });
 
     if (!verification.verified) {
-      throw new Error(verification.reason ?? 'OTP verification failed');
+      throw new HttpError(400, verification.reason ?? 'OTP verification failed');
     }
 
     const user = await usersRepository.upsertVerifiedUser({
-      username: input.username,
+      username,
       channel: input.channel,
-      target: input.target,
+      target,
     });
 
     await profilesRepository.createProfileAndWallet(user.id, user.username);

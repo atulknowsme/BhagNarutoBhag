@@ -12,21 +12,26 @@ import { buildRoomManager } from './rooms/room-manager.js';
 import { authService } from './services/auth.service.js';
 import { profileService } from './services/profile.service.js';
 import { buildLogger } from './utils/logger.js';
+import { HttpError } from './utils/http-error.js';
 
 const usernameSchema = z.object({
   username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
 });
 
 const requestOtpSchema = z.object({
-  channel: z.enum(['email', 'mobile']),
-  target: z.string().trim().min(4),
+  channel: z.literal('email'),
+  target: z.string().trim().email(),
 });
 
 const verifyOtpSchema = z.object({
   username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
-  channel: z.enum(['email', 'mobile']),
-  target: z.string().trim().min(4),
+  channel: z.literal('email'),
+  target: z.string().trim().email(),
   otp: z.string().trim().length(6),
+});
+
+const profileParamsSchema = z.object({
+  userId: z.uuid(),
 });
 
 export const buildApp = () => {
@@ -74,8 +79,14 @@ export const buildApp = () => {
       return response.status(400).json({ error: 'Invalid OTP request payload' });
     }
 
-    const result = await authService.requestOtp(parsed.data);
-    return response.status(201).json(result);
+    try {
+      const result = await authService.requestOtp(parsed.data);
+      return response.status(201).json(result);
+    } catch (error) {
+      logger.error({ error }, 'otp request failed');
+      const statusCode = error instanceof HttpError ? error.statusCode : 500;
+      return response.status(statusCode).json({ error: error instanceof Error ? error.message : 'OTP request failed' });
+    }
   });
 
   app.post('/auth/verify-otp', async (request, response) => {
@@ -89,13 +100,18 @@ export const buildApp = () => {
       return response.status(201).json(result);
     } catch (error) {
       logger.warn({ error }, 'otp verification failed');
-      return response.status(400).json({ error: error instanceof Error ? error.message : 'OTP verification failed' });
+      const statusCode = error instanceof HttpError ? error.statusCode : 400;
+      return response.status(statusCode).json({ error: error instanceof Error ? error.message : 'OTP verification failed' });
     }
   });
 
   app.get('/profile/:userId', async (request, response) => {
-    const userId = request.params.userId;
-    const profile = await profileService.getProfile(userId);
+    const parsed = profileParamsSchema.safeParse(request.params);
+    if (!parsed.success) {
+      return response.status(400).json({ error: 'Invalid profile request' });
+    }
+
+    const profile = await profileService.getProfile(parsed.data.userId);
 
     if (!profile) {
       return response.status(404).json({ error: 'Profile not found' });

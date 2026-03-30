@@ -42,6 +42,41 @@ export const otpRepository = {
     return result.rows[0] ?? null;
   },
 
+  async countRecentRequests(input: {
+    channel: 'email' | 'mobile';
+    target: string;
+    withinMinutes: number;
+  }) {
+    const result = await db.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count
+       FROM otp_codes
+       WHERE channel = $1
+         AND target = $2
+         AND created_at >= NOW() - ($3::text || ' minutes')::interval`,
+      [input.channel, input.target, String(input.withinMinutes)],
+    );
+
+    return Number(result.rows[0]?.count ?? '0');
+  },
+
+  async hasRecentRequest(input: {
+    channel: 'email' | 'mobile';
+    target: string;
+    withinSeconds: number;
+  }) {
+    const result = await db.query(
+      `SELECT 1
+       FROM otp_codes
+       WHERE channel = $1
+         AND target = $2
+         AND created_at >= NOW() - ($3::text || ' seconds')::interval
+       LIMIT 1`,
+      [input.channel, input.target, String(input.withinSeconds)],
+    );
+
+    return (result.rowCount ?? 0) > 0;
+  },
+
   async markConsumed(id: string) {
     await db.query(
       `UPDATE otp_codes

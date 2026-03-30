@@ -6,17 +6,17 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "start": "node dist/src/index.js",
     "check": "tsc --noEmit -p tsconfig.json",
     "test": "jest --config jest.config.ts --runInBand",
     "test:watch": "jest --config jest.config.ts --watch",
     "test:coverage": "jest --config jest.config.ts --coverage"
   },
   "dependencies": {
-    "bhagnarutobhag-workspace": "file:..",
     "cors": "^2.8.5",
     "dotenv": "^17.2.2",
     "express": "^5.1.0",
+    "nodemailer": "^7.0.5",
     "pg": "^8.16.3",
     "pino": "^9.9.4",
     "socket.io": "^4.8.1",
@@ -27,6 +27,7 @@
     "@types/express": "^5.0.3",
     "@types/jest": "^30.0.0",
     "@types/node": "^24.5.2",
+    "@types/nodemailer": "^6.4.17",
     "@types/pg": "^8.15.5",
     "jest": "^30.1.3",
     "pino-pretty": "^13.1.2",

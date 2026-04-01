@@ -7,10 +7,16 @@ All notable changes to this repository should be documented in this file.
 ### Added
 - Frontend onboarding flow with username check, email OTP request, OTP verification, and profile bootstrap into the home lobby.
 - Frontend auth session provider with local profile bootstrap and guarded routes for authenticated screens.
+- Multiplayer lobby shell with queue-focused dashboard cards, profile rail, and quick actions.
+- Redis-backed matchmaking queue scaffolding with join, leave, status, and room listing endpoints in nodeserver.
+- Frontend lobby wired to matchmaking APIs with queue status polling and join/leave actions.
 
 ### Changed
 - Hardened nodeserver auth flow with email normalization, OTP resend throttling, clearer HTTP error handling, and stricter profile route validation.
 - Frontend routing now starts at the auth screen, restores stored profiles on reload, and redirects signed-out users away from protected routes.
+- Home screen now acts as a post-login arena lobby instead of a plain navigation list.
+- Lobby actions now talk to the queue API and surface live queue feedback in the UI.
+- Nodeserver health now reports Redis readiness and startup now connects Redis before serving requests.
 
 ## [2026-03-28]
 

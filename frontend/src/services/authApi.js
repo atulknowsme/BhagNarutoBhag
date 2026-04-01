@@ -45,3 +45,5 @@ export const authApi = {
     return request(`/profile/${userId}`);
   },
 };
+
+export { API_BASE_URL, request };

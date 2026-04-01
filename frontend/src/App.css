@@ -292,27 +292,195 @@ a {
 }
 
 .home--hub {
+  width: 100%;
   padding: 2rem;
+  gap: 1.5rem;
 }
 
-.hub-card {
-  width: min(100%, 38rem);
-  padding: 2.4rem;
-  border-radius: 24px;
-  background: rgba(10, 14, 22, 0.74);
+.hub-grid {
+  width: min(100%, 1200px);
+  display: grid;
+  grid-template-columns: 1.45fr 0.95fr;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.hub-hero,
+.hub-panel,
+.hub-mode-card {
   border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 12, 19, 0.72);
   box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
 }
 
-.hub-card h1 {
-  margin: 0.8rem 0;
-  font-size: clamp(2.8rem, 6vw, 4.8rem);
+.hub-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 2.4rem;
+  border-radius: 28px;
+  min-height: 29rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
-.hub-actions {
-  margin-top: 1.6rem;
+.hub-hero::after {
+  content: '';
+  position: absolute;
+  inset: auto -6rem -7rem auto;
+  width: 18rem;
+  height: 18rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 123, 55, 0.3), transparent 70%);
+}
+
+.hub-hero__header,
+.hub-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.hub-pill {
+  border-radius: 999px;
+  padding: 0.4rem 0.8rem;
+  background: rgba(255, 209, 102, 0.12);
+  border: 1px solid rgba(255, 209, 102, 0.2);
+  color: #ffe2a1;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.hub-hero h1 {
+  margin: 1rem 0 1.2rem;
+  font-family: "Bebas Neue", cursive;
+  font-size: clamp(3.8rem, 8vw, 6.4rem);
+  line-height: 0.95;
+  letter-spacing: 0.05em;
+}
+
+.hub-hero__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-top: 1.8rem;
+}
+
+.hub-hero__metrics div,
+.hub-panel__row {
+  padding: 1rem 1.1rem;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hub-hero__metrics span,
+.hub-panel__row span,
+.hub-mode-card span,
+.hub-profile span {
+  display: block;
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a8a7a4;
+}
+
+.hub-hero__metrics strong,
+.hub-panel__row strong,
+.hub-profile strong {
+  display: block;
+  margin-top: 0.45rem;
+  font-size: 1.05rem;
+  color: #fff4e8;
+}
+
+.hub-actions--primary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hub-rail {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.hub-panel {
+  padding: 1.5rem;
+  border-radius: 24px;
+}
+
+.hub-avatar {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(255, 123, 55, 0.3), rgba(255, 209, 102, 0.18));
+  color: #fff3e8;
+  font-family: "Bebas Neue", cursive;
+  font-size: 2rem;
+}
+
+.hub-panel__list {
   display: grid;
   gap: 0.8rem;
+  margin-top: 1.2rem;
+}
+
+.hub-panel__row p,
+.hub-mode-card p {
+  margin-top: 0.6rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.hub-feedback {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  line-height: 1.7;
+  color: #f6e7d9;
+}
+
+.hub-feedback--ok {
+  border-color: rgba(104, 211, 145, 0.22);
+  color: #b8f0cb;
+}
+
+.hub-feedback--error {
+  border-color: rgba(255, 107, 107, 0.28);
+  color: #ffc2c2;
+}
+
+.hub-panel--actions {
+  align-content: start;
+  gap: 0.85rem;
+  display: grid;
+}
+
+.hub-strip {
+  width: min(100%, 1200px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.hub-mode-card {
+  padding: 1.4rem;
+  border-radius: 22px;
+}
+
+.hub-mode-card h2 {
+  margin-top: 0.7rem;
+  font-family: "Bebas Neue", cursive;
+  letter-spacing: 0.04em;
+  font-size: 2rem;
+  color: #fff6ef;
 }
 
 .home_start-game,
@@ -440,11 +608,20 @@ a {
 
   .auth-shell__story,
   .auth-panel,
-  .hub-card {
+  .hub-hero,
+  .hub-panel,
+  .hub-mode-card {
     padding: 1.5rem;
   }
 
-  .auth-stats {
+  .auth-stats,
+  .hub-hero__metrics,
+  .hub-actions--primary,
+  .hub-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .hub-grid {
     grid-template-columns: 1fr;
   }
 

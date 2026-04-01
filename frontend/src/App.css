@@ -642,6 +642,121 @@ a {
   line-height: 1.7;
 }
 
+.room-lobby {
+  min-height: 100vh;
+  width: 100%;
+  padding: 2rem;
+}
+
+.room-lobby__shell {
+  width: min(100%, 1220px);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 1.2rem;
+}
+
+.room-lobby__hero,
+.room-lobby__panel {
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 12, 19, 0.76);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(18px);
+}
+
+.room-lobby__hero {
+  padding: 2.25rem;
+}
+
+.room-lobby__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.room-lobby__hero h1 {
+  margin: 1rem 0 1.1rem;
+  font-family: "Bebas Neue", cursive;
+  font-size: clamp(3.5rem, 7vw, 5.8rem);
+  line-height: 0.95;
+  letter-spacing: 0.05em;
+}
+
+.room-lobby__copy {
+  color: var(--muted);
+  line-height: 1.8;
+  max-width: 42rem;
+}
+
+.room-lobby__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 1.5rem 0 1.1rem;
+}
+
+.room-lobby__metrics div,
+.room-lobby__player {
+  padding: 1rem 1.1rem;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.room-lobby__metrics span,
+.room-lobby__player span {
+  display: block;
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a8a7a4;
+}
+
+.room-lobby__metrics strong,
+.room-lobby__player strong {
+  display: block;
+  margin-top: 0.45rem;
+  font-size: 1.05rem;
+  color: #fff4e8;
+}
+
+.room-lobby__actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 1.1rem;
+}
+
+.room-lobby__rail {
+  display: grid;
+  gap: 1.2rem;
+}
+
+.room-lobby__panel {
+  padding: 1.5rem;
+}
+
+.room-lobby__players,
+.room-lobby__notes {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.room-lobby__player p,
+.room-lobby__notes p {
+  margin-top: 0.55rem;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.room-lobby__player--ready {
+  border-color: rgba(104, 211, 145, 0.28);
+  background: rgba(104, 211, 145, 0.08);
+}
+
 .top {
   display: flex;
   align-items: center;
@@ -759,12 +874,15 @@ a {
   .hub-actions--primary,
   .hub-strip,
   .waiting-room__metrics,
-  .waiting-room__actions {
+  .waiting-room__actions,
+  .room-lobby__metrics,
+  .room-lobby__actions {
     grid-template-columns: 1fr;
   }
 
   .hub-grid,
-  .waiting-room__shell {
+  .waiting-room__shell,
+  .room-lobby__shell {
     grid-template-columns: 1fr;
   }
 

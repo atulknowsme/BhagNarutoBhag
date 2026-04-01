@@ -12,6 +12,7 @@ All notable changes to this repository should be documented in this file.
 - Frontend lobby wired to matchmaking APIs with queue status polling and join/leave actions.
 - Dedicated waiting-room flow with protected route, shared matchmaking context, and room-ready status panels.
 - Socket.IO queue subscription flow between nodeserver and frontend matchmaking context.
+- Pre-match room screen with socket-synced room membership and ready toggles.
 
 ### Changed
 - Hardened nodeserver auth flow with email normalization, OTP resend throttling, clearer HTTP error handling, and stricter profile route validation.
@@ -20,6 +21,7 @@ All notable changes to this repository should be documented in this file.
 - Lobby actions now talk to the queue API and surface live queue feedback in the UI.
 - Queue state is now shared across the app so players can move between lobby and waiting-room without losing status.
 - Realtime queue and room-ready updates now arrive over sockets instead of client polling.
+- Matched players now hand off into a shared room state instead of stopping at a waiting-room placeholder.
 - Nodeserver health now reports Redis readiness and startup now connects Redis before serving requests.
 
 ## [2026-03-28]

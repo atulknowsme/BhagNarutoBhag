@@ -15,7 +15,9 @@ const initialQueueState = {
 export function MatchmakingProvider({ children }) {
   const { profile } = useAuthSession();
   const socketRef = useRef(null);
+  const subscribedRoomRef = useRef(null);
   const [queueState, setQueueState] = useState(initialQueueState);
+  const [roomState, setRoomState] = useState(null);
   const [queueFeedback, setQueueFeedback] = useState('');
   const [queueError, setQueueError] = useState('');
   const [queueLoading, setQueueLoading] = useState(false);
@@ -25,8 +27,10 @@ export function MatchmakingProvider({ children }) {
     if (!profile?.id) {
       socketRef.current?.disconnect();
       socketRef.current = null;
+      subscribedRoomRef.current = null;
       setSocketConnected(false);
       setQueueState(initialQueueState);
+      setRoomState(null);
       setQueueFeedback('');
       setQueueError('');
       return undefined;
@@ -39,6 +43,9 @@ export function MatchmakingProvider({ children }) {
       setSocketConnected(true);
       setQueueError('');
       socket.emit('matchmaking:subscribe', { userId: profile.id });
+      if (subscribedRoomRef.current) {
+        socket.emit('room:subscribe', { roomId: subscribedRoomRef.current, userId: profile.id });
+      }
     };
 
     const handleDisconnect = () => {
@@ -50,19 +57,44 @@ export function MatchmakingProvider({ children }) {
         ...current,
         ...status,
       }));
+      if (!status.room) {
+        subscribedRoomRef.current = null;
+        setRoomState(null);
+      }
     };
 
     const handleRoomReady = (status) => {
+      subscribedRoomRef.current = status.room.id;
       setQueueState({
         queued: false,
         queueSize: status.queueSize ?? 0,
         room: status.room,
       });
+      setRoomState(status.room);
       setQueueFeedback(`Room ${status.room.id} is ready. Waiting-room sync is live.`);
+      socket.emit('room:subscribe', { roomId: status.room.id, userId: profile.id });
+    };
+
+    const handleRoomState = (room) => {
+      subscribedRoomRef.current = room.id;
+      setRoomState(room);
+      setQueueState((current) => ({
+        ...current,
+        room,
+      }));
+    };
+
+    const handleRoomAllReady = (room) => {
+      setRoomState(room);
+      setQueueFeedback(`Room ${room.id} is fully ready. Match launch hook is the next step.`);
     };
 
     const handleSocketError = (payload) => {
       setQueueError(payload?.error ?? 'Queue socket failed.');
+    };
+
+    const handleRoomError = (payload) => {
+      setQueueError(payload?.error ?? 'Room socket failed.');
     };
 
     socket.on('connect', handleConnect);
@@ -70,6 +102,9 @@ export function MatchmakingProvider({ children }) {
     socket.on('matchmaking:queue-status', handleQueueStatus);
     socket.on('matchmaking:room-ready', handleRoomReady);
     socket.on('matchmaking:error', handleSocketError);
+    socket.on('room:state', handleRoomState);
+    socket.on('room:all-ready', handleRoomAllReady);
+    socket.on('room:error', handleRoomError);
 
     return () => {
       socket.off('connect', handleConnect);
@@ -77,6 +112,9 @@ export function MatchmakingProvider({ children }) {
       socket.off('matchmaking:queue-status', handleQueueStatus);
       socket.off('matchmaking:room-ready', handleRoomReady);
       socket.off('matchmaking:error', handleSocketError);
+      socket.off('room:state', handleRoomState);
+      socket.off('room:all-ready', handleRoomAllReady);
+      socket.off('room:error', handleRoomError);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -85,6 +123,7 @@ export function MatchmakingProvider({ children }) {
   const value = useMemo(
     () => ({
       queueState,
+      roomState,
       queueFeedback,
       queueError,
       queueLoading,
@@ -109,6 +148,10 @@ export function MatchmakingProvider({ children }) {
             queueSize: result.queueSize,
             room: result.room,
           });
+          if (result.room) {
+            subscribedRoomRef.current = result.room.id;
+            setRoomState(result.room);
+          }
           setQueueFeedback(
             result.status === 'matched'
               ? `Room ${result.room.id} created for ${result.room.playerIds.length} players.`
@@ -133,6 +176,8 @@ export function MatchmakingProvider({ children }) {
 
         try {
           const result = await matchmakingApi.leaveQueue(profile.id);
+          subscribedRoomRef.current = null;
+          setRoomState(null);
           setQueueState({ queued: false, queueSize: result.queueSize, room: null });
           setQueueFeedback(result.removed ? 'You left the queue.' : 'You were not in the queue.');
           return result;
@@ -143,8 +188,18 @@ export function MatchmakingProvider({ children }) {
           setQueueLoading(false);
         }
       },
+      toggleRoomReady() {
+        if (!socketRef.current || !profile?.id || !roomState?.id) {
+          return;
+        }
+
+        socketRef.current.emit('room:toggle-ready', {
+          roomId: roomState.id,
+          userId: profile.id,
+        });
+      },
     }),
-    [profile?.id, queueError, queueFeedback, queueLoading, queueState, socketConnected],
+    [profile?.id, queueError, queueFeedback, queueLoading, queueState, roomState, socketConnected],
   );
 
   return <MatchmakingContext.Provider value={value}>{children}</MatchmakingContext.Provider>;

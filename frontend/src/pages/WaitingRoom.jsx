@@ -7,19 +7,24 @@ import { useMatchmaking } from '../context/MatchmakingContext';
 const systemNotes = [
   'Queue status now arrives over Socket.IO after the user subscribes on connect.',
   'Rooms are created inside nodeserver as soon as four players are popped from the queue.',
-  'The next step is replacing this placeholder room handoff with live room membership and game sync.',
+  'Once a room exists, this page immediately hands off into the pre-match room screen.',
 ];
 
 export default function WaitingRoom() {
   const navigate = useNavigate();
   const { profile } = useAuthSession();
-  const { leaveQueue, queueError, queueFeedback, queueLoading, queueState, socketConnected } = useMatchmaking();
+  const { leaveQueue, queueError, queueFeedback, queueLoading, queueState, roomState, socketConnected } = useMatchmaking();
 
   useEffect(() => {
+    if (roomState?.id) {
+      navigate(`/BhagNarutoBhag/room/${roomState.id}`, { replace: true });
+      return;
+    }
+
     if (!queueState.queued && !queueState.room) {
       navigate('/BhagNarutoBhag/home', { replace: true });
     }
-  }, [navigate, queueState.queued, queueState.room]);
+  }, [navigate, queueState.queued, queueState.room, roomState?.id]);
 
   const handleLeaveQueue = async () => {
     await leaveQueue();
@@ -37,10 +42,10 @@ export default function WaitingRoom() {
             <span className="hub-pill">{socketConnected ? 'Realtime locked' : 'Realtime reconnecting'}</span>
           </div>
 
-          <h1>{queueState.room ? 'Squad assembled' : 'Holding for squad formation'}</h1>
+          <h1>{queueState.room ? 'Opening squad room' : 'Holding for squad formation'}</h1>
           <p className="waiting-room__copy">
             {queueState.room
-              ? `Room ${queueState.room.id} is ready. ${queueState.room.playerIds.length} players have been assigned and the next step is live room sync.`
+              ? `Room ${queueState.room.id} is ready. The client will hand off into the shared room as soon as the room snapshot is synced.`
               : `${profile?.displayName ?? 'Your account'} is live in matchmaking. Stay here while the queue fills and the nodeserver prepares a room.`}
           </p>
 
@@ -51,7 +56,7 @@ export default function WaitingRoom() {
             </div>
             <div>
               <span>Status</span>
-              <strong>{queueState.room ? 'Matched' : queueState.queued ? 'Searching' : 'Idle'}</strong>
+              <strong>{queueState.room ? 'Handoff' : queueState.queued ? 'Searching' : 'Idle'}</strong>
             </div>
             <div>
               <span>Socket</span>
@@ -64,7 +69,7 @@ export default function WaitingRoom() {
 
           <div className="waiting-room__actions">
             <button className="home_start-game" type="button" disabled={!queueState.room}>
-              {queueState.room ? 'Match Found' : 'Searching for Players'}
+              {queueState.room ? 'Opening Room' : 'Searching for Players'}
             </button>
             <button className="hub-link hub-link--ghost" type="button" onClick={handleLeaveQueue} disabled={queueLoading}>
               Leave Queue

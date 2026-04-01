@@ -47,7 +47,13 @@ const socketSubscribeSchema = z.object({
   userId: z.uuid(),
 });
 
+const roomSocketSchema = z.object({
+  roomId: z.string().min(1),
+  userId: z.uuid(),
+});
+
 const getUserRoom = (userId: string) => `user:${userId}`;
+const getMatchRoom = (roomId: string) => `match:${roomId}`;
 
 export const buildApp = () => {
   const logger = buildLogger(env.NODE_ENV, env.LOG_LEVEL);
@@ -72,6 +78,19 @@ export const buildApp = () => {
   const emitSnapshotsForQueuedPlayers = async () => {
     const queuedPlayerIds = await matchmakingQueue.listQueuedPlayerIds();
     await Promise.all(queuedPlayerIds.map((playerId) => emitQueueSnapshot(playerId)));
+  };
+
+  const emitRoomState = (roomId: string) => {
+    const room = roomManager.getRoom(roomId);
+    if (!room) {
+      return null;
+    }
+
+    io.to(getMatchRoom(roomId)).emit('room:state', room);
+    if (room.status === 'ready') {
+      io.to(getMatchRoom(roomId)).emit('room:all-ready', room);
+    }
+    return room;
   };
 
   app.use(
@@ -231,6 +250,39 @@ export const buildApp = () => {
       if (status.room) {
         socket.emit('matchmaking:room-ready', status);
       }
+    });
+
+    socket.on('room:subscribe', async (payload) => {
+      const parsed = roomSocketSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('room:error', { error: 'Invalid room subscribe payload' });
+        return;
+      }
+
+      const room = roomManager.getRoom(parsed.data.roomId);
+      if (!room || !room.playerIds.includes(parsed.data.userId)) {
+        socket.emit('room:error', { error: 'Room not found for this user' });
+        return;
+      }
+
+      await socket.join(getMatchRoom(parsed.data.roomId));
+      socket.emit('room:state', room);
+    });
+
+    socket.on('room:toggle-ready', async (payload) => {
+      const parsed = roomSocketSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('room:error', { error: 'Invalid room ready payload' });
+        return;
+      }
+
+      const room = roomManager.toggleReady(parsed.data.roomId, parsed.data.userId);
+      if (!room) {
+        socket.emit('room:error', { error: 'Failed to update room readiness' });
+        return;
+      }
+
+      emitRoomState(parsed.data.roomId);
     });
 
     socket.on('disconnect', () => {

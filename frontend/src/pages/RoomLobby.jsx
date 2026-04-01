@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { useAuthSession } from '../context/AuthSessionContext';
@@ -8,7 +8,9 @@ export default function RoomLobby() {
   const navigate = useNavigate();
   const { roomId } = useParams();
   const { profile } = useAuthSession();
-  const { roomState, queueError, queueFeedback, socketConnected, toggleRoomReady } = useMatchmaking();
+  const { activeMatch, confirmMatchLaunch, roomState, queueError, queueFeedback, socketConnected, toggleRoomReady } =
+    useMatchmaking();
+  const [secondsLeft, setSecondsLeft] = useState(null);
 
   useEffect(() => {
     if (!roomState?.id) {
@@ -20,6 +22,30 @@ export default function RoomLobby() {
       navigate(`/BhagNarutoBhag/room/${roomState.id}`, { replace: true });
     }
   }, [navigate, roomId, roomState?.id]);
+
+  useEffect(() => {
+    if (!activeMatch?.launchAt) {
+      setSecondsLeft(null);
+      return undefined;
+    }
+
+    const updateCountdown = () => {
+      const nextValue = Math.max(0, Math.ceil((activeMatch.launchAt - Date.now()) / 1000));
+      setSecondsLeft(nextValue);
+
+      if (nextValue === 0) {
+        confirmMatchLaunch();
+        navigate('/BhagNarutoBhag/game', { replace: true });
+      }
+    };
+
+    updateCountdown();
+    const interval = window.setInterval(updateCountdown, 250);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [activeMatch?.launchAt, confirmMatchLaunch, navigate]);
 
   const currentPlayer = useMemo(
     () => roomState?.players?.find((player) => player.userId === profile?.id) ?? null,
@@ -51,7 +77,9 @@ export default function RoomLobby() {
             </div>
             <div>
               <span>Ready Count</span>
-              <strong>{roomState.readyCount} / {roomState.players.length}</strong>
+              <strong>
+                {roomState.readyCount} / {roomState.players.length}
+              </strong>
             </div>
             <div>
               <span>Status</span>
@@ -59,8 +87,16 @@ export default function RoomLobby() {
             </div>
           </div>
 
+          {secondsLeft !== null ? (
+            <div className="room-lobby__countdown">
+              <span>Launch Countdown</span>
+              <strong>{secondsLeft}</strong>
+              <p>All players are ready. Handoff to the gameplay scene is in progress.</p>
+            </div>
+          ) : null}
+
           <div className="room-lobby__actions">
-            <button className="home_start-game" type="button" onClick={toggleRoomReady}>
+            <button className="home_start-game" type="button" onClick={toggleRoomReady} disabled={secondsLeft !== null}>
               {currentPlayer?.ready ? 'Unset Ready' : 'Ready Up'}
             </button>
             <Link className="hub-link hub-link--ghost" to="/BhagNarutoBhag/home">
@@ -94,7 +130,7 @@ export default function RoomLobby() {
             <div className="room-lobby__notes">
               <p>Room membership is now synchronized through Socket.IO room subscriptions.</p>
               <p>Ready toggles are broadcast to every player in the room immediately.</p>
-              <p>The next step is swapping this screen for a live countdown and gameplay transition.</p>
+              <p>The next step is replacing the old runner loop with a true multiplayer arena scene.</p>
             </div>
           </div>
         </aside>

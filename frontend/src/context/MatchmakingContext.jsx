@@ -18,6 +18,7 @@ export function MatchmakingProvider({ children }) {
   const subscribedRoomRef = useRef(null);
   const [queueState, setQueueState] = useState(initialQueueState);
   const [roomState, setRoomState] = useState(null);
+  const [activeMatch, setActiveMatch] = useState(null);
   const [queueFeedback, setQueueFeedback] = useState('');
   const [queueError, setQueueError] = useState('');
   const [queueLoading, setQueueLoading] = useState(false);
@@ -31,6 +32,7 @@ export function MatchmakingProvider({ children }) {
       setSocketConnected(false);
       setQueueState(initialQueueState);
       setRoomState(null);
+      setActiveMatch(null);
       setQueueFeedback('');
       setQueueError('');
       return undefined;
@@ -82,11 +84,18 @@ export function MatchmakingProvider({ children }) {
         ...current,
         room,
       }));
+      setActiveMatch((current) => (current ? { ...current, room } : current));
     };
 
     const handleRoomAllReady = (room) => {
+      const launchAt = Date.now() + 3000;
       setRoomState(room);
-      setQueueFeedback(`Room ${room.id} is fully ready. Match launch hook is the next step.`);
+      setActiveMatch({
+        room,
+        launchAt,
+        status: 'countdown',
+      });
+      setQueueFeedback(`Room ${room.id} is fully ready. Launching match now.`);
     };
 
     const handleSocketError = (payload) => {
@@ -124,6 +133,7 @@ export function MatchmakingProvider({ children }) {
     () => ({
       queueState,
       roomState,
+      activeMatch,
       queueFeedback,
       queueError,
       queueLoading,
@@ -131,6 +141,12 @@ export function MatchmakingProvider({ children }) {
       clearQueueMessages() {
         setQueueFeedback('');
         setQueueError('');
+      },
+      confirmMatchLaunch() {
+        setActiveMatch((current) => (current ? { ...current, status: 'live' } : current));
+      },
+      leaveActiveMatch() {
+        setActiveMatch(null);
       },
       async joinQueue() {
         if (!profile?.id) {
@@ -178,6 +194,7 @@ export function MatchmakingProvider({ children }) {
           const result = await matchmakingApi.leaveQueue(profile.id);
           subscribedRoomRef.current = null;
           setRoomState(null);
+          setActiveMatch(null);
           setQueueState({ queued: false, queueSize: result.queueSize, room: null });
           setQueueFeedback(result.removed ? 'You left the queue.' : 'You were not in the queue.');
           return result;
@@ -198,8 +215,20 @@ export function MatchmakingProvider({ children }) {
           userId: profile.id,
         });
       },
+      moveInRoom(dx, dy) {
+        if (!socketRef.current || !profile?.id || !roomState?.id) {
+          return;
+        }
+
+        socketRef.current.emit('room:move', {
+          roomId: roomState.id,
+          userId: profile.id,
+          dx,
+          dy,
+        });
+      },
     }),
-    [profile?.id, queueError, queueFeedback, queueLoading, queueState, roomState, socketConnected],
+    [activeMatch, profile?.id, queueError, queueFeedback, queueLoading, queueState, roomState, socketConnected],
   );
 
   return <MatchmakingContext.Provider value={value}>{children}</MatchmakingContext.Provider>;

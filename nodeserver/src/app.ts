@@ -20,16 +20,26 @@ const usernameSchema = z.object({
 });
 
 const requestOtpSchema = z.object({
+  mode: z.enum(['signin', 'signup']),
   channel: z.literal('email'),
   target: z.string().trim().email(),
 });
 
-const verifyOtpSchema = z.object({
-  username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
-  channel: z.literal('email'),
-  target: z.string().trim().email(),
-  otp: z.string().trim().length(6),
-});
+const verifyOtpSchema = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('signin'),
+    channel: z.literal('email'),
+    target: z.string().trim().email(),
+    otp: z.string().trim().length(6),
+  }),
+  z.object({
+    mode: z.literal('signup'),
+    username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
+    channel: z.literal('email'),
+    target: z.string().trim().email(),
+    otp: z.string().trim().length(6),
+  }),
+]);
 
 const profileParamsSchema = z.object({
   userId: z.uuid(),
@@ -50,6 +60,11 @@ const socketSubscribeSchema = z.object({
 const roomSocketSchema = z.object({
   roomId: z.string().min(1),
   userId: z.uuid(),
+});
+
+const roomMoveSchema = roomSocketSchema.extend({
+  dx: z.number().int().min(-24).max(24),
+  dy: z.number().int().min(-24).max(24),
 });
 
 const getUserRoom = (userId: string) => `user:${userId}`;
@@ -142,7 +157,7 @@ export const buildApp = () => {
     }
 
     try {
-      const result = await authService.verifyOtpAndCreateAccount(parsed.data);
+      const result = await authService.verifyOtp(parsed.data);
       return response.status(201).json(result);
     } catch (error) {
       logger.warn({ error }, 'otp verification failed');
@@ -283,6 +298,22 @@ export const buildApp = () => {
       }
 
       emitRoomState(parsed.data.roomId);
+    });
+
+    socket.on('room:move', async (payload) => {
+      const parsed = roomMoveSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('room:error', { error: 'Invalid room move payload' });
+        return;
+      }
+
+      const room = roomManager.movePlayer(parsed.data.roomId, parsed.data.userId, parsed.data.dx, parsed.data.dy);
+      if (!room) {
+        socket.emit('room:error', { error: 'Failed to move player in room' });
+        return;
+      }
+
+      io.to(getMatchRoom(parsed.data.roomId)).emit('room:state', room);
     });
 
     socket.on('disconnect', () => {

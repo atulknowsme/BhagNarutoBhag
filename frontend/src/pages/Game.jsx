@@ -1,195 +1,270 @@
-import React, { useEffect, useRef, useState } from "react";
-import { ErrorBoundary } from "react-error-boundary";
-import Swal from "sweetalert2";
-import "../App.css";
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ErrorBoundary } from 'react-error-boundary';
+import Swal from 'sweetalert2';
 
-import ErrorFallback from "../Components/Error";
+import ErrorFallback from '../Components/Error';
+import { useAuthSession } from '../context/AuthSessionContext';
+import { useMatchmaking } from '../context/MatchmakingContext';
+import '../App.css';
 
-import naruto from "../assets/narutoImg/narutoNoBg.gif";
-import hinata from "../assets/narutoImg/hinataRUn.gif";
-import kakashi from "../assets/narutoImg/kakashi-unscreen.gif";
-import viallan from "../assets/villans/danzo.gif";
-import Logo from "../assets/narutoImg/naruto.png";
-import rotate from "../assets/rotate.gif";
+import rotate from '../assets/rotate.gif';
+import Logo from '../assets/narutoImg/naruto.png';
+import hinata from '../assets/narutoImg/hinataRUn.gif';
+import kakashi from '../assets/narutoImg/kakashi-unscreen.gif';
+import naruto from '../assets/narutoImg/narutoNoBg.gif';
+import viallan from '../assets/villans/danzo.gif';
 
-function Game(props) {
-  window
-    .matchMedia("(orientation:portrait)")
-    .addEventListener("change", (e) => {
-      let portrait = e.matches;
-      setPortrait(portrait);
-      console.log(portrait);
-    });
+const MOVE_STEP = 18;
 
-  let heroRef = useRef(null);
-  let villanRef = useRef(null);
-  // let highScore = useRef(null);
-  let Score = useRef(null);
+function MultiplayerArena() {
+  const { profile } = useAuthSession();
+  const { activeMatch, roomState, moveInRoom } = useMatchmaking();
 
-  const [jump, setJump] = useState(false);
-  const [ispause, setIspause] = useState(false);
-  let [score, setScore] = useState(0);
-  const [portrait, setPortrait] = useState(
-    window.matchMedia("(orientation:portrait)").matches
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      const movementMap = {
+        ArrowUp: { dx: 0, dy: -MOVE_STEP },
+        ArrowDown: { dx: 0, dy: MOVE_STEP },
+        ArrowLeft: { dx: -MOVE_STEP, dy: 0 },
+        ArrowRight: { dx: MOVE_STEP, dy: 0 },
+        w: { dx: 0, dy: -MOVE_STEP },
+        s: { dx: 0, dy: MOVE_STEP },
+        a: { dx: -MOVE_STEP, dy: 0 },
+        d: { dx: MOVE_STEP, dy: 0 },
+      };
+
+      const movement = movementMap[event.key];
+      if (!movement) {
+        return;
+      }
+
+      event.preventDefault();
+      moveInRoom(movement.dx, movement.dy);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moveInRoom]);
+
+  const arena = roomState?.arena ?? { width: 880, height: 460, playerSize: 48 };
+  const players = roomState?.players ?? [];
+
+  return (
+    <div className="game-shell">
+      <section className="match-brief">
+        <div>
+          <span className="hub-card__eyebrow">Live Match Session</span>
+          <h2>{activeMatch?.room?.id ?? roomState?.id}</h2>
+          <p>
+            Minimal realtime arena is active. Movement is now synchronized through room socket events while combat still remains a later gameplay pass.
+          </p>
+        </div>
+        <div className="match-brief__meta">
+          <div>
+            <span>Status</span>
+            <strong>{activeMatch?.status === 'live' ? 'Live' : 'Launching'}</strong>
+          </div>
+          <div>
+            <span>Player</span>
+            <strong>{profile?.displayName ?? 'Unknown Ninja'}</strong>
+          </div>
+          <div>
+            <span>Controls</span>
+            <strong>Arrow keys / WASD</strong>
+          </div>
+        </div>
+        <div className="match-brief__roster">
+          {players.map((player) => (
+            <div key={player.userId} className={`match-brief__player ${player.ready ? 'match-brief__player--ready' : ''}`}>
+              <span>{player.userId === profile?.id ? 'You' : 'Player'}</span>
+              <strong>{player.userId === profile?.id ? profile?.displayName ?? player.userId : player.userId}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="arena-shell">
+        <div className="arena-shell__hud">
+          <div>
+            <span>Room</span>
+            <strong>{roomState?.id}</strong>
+          </div>
+          <div>
+            <span>Players</span>
+            <strong>{players.length}</strong>
+          </div>
+          <div>
+            <span>Phase</span>
+            <strong>Movement Sync</strong>
+          </div>
+        </div>
+
+        <div className="arena-board" style={{ width: `${arena.width}px`, height: `${arena.height}px` }}>
+          {players.map((player, index) => (
+            <div
+              key={player.userId}
+              className={`arena-player ${player.userId === profile?.id ? 'arena-player--self' : ''}`}
+              style={{
+                width: `${arena.playerSize}px`,
+                height: `${arena.playerSize}px`,
+                transform: `translate(${player.position.x}px, ${player.position.y}px)`,
+              }}
+            >
+              <span>{index + 1}</span>
+              <strong>{player.userId === profile?.id ? 'You' : 'Ninja'}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
   );
-  const [gameCharacter, setGameCharacter] = useState(naruto);
+}
 
-  
-  let [hscore,setHScore] = useState(0)
+function LegacyRunner({ character }) {
+  const [jump, setJump] = useState(false);
+  const [isPause, setIsPause] = useState(false);
+  const [score, setScore] = useState(0);
+  const [portrait, setPortrait] = useState(window.matchMedia('(orientation:portrait)').matches);
+  const [gameCharacter, setGameCharacter] = useState(naruto);
+  const [highScore, setHighScore] = useState(0);
+  const heroRef = useRef(null);
+  const villanRef = useRef(null);
+  const scoreRef = useRef(null);
   const storedHighScore = localStorage.getItem('HighScore');
 
   useEffect(() => {
-    setHScore(storedHighScore || 0);
+    const mediaQuery = window.matchMedia('(orientation:portrait)');
+    const handleOrientationChange = (event) => {
+      setPortrait(event.matches);
+    };
+
+    mediaQuery.addEventListener('change', handleOrientationChange);
+
+    return () => {
+      mediaQuery.removeEventListener('change', handleOrientationChange);
+    };
   }, []);
 
   useEffect(() => {
-    if (score > storedHighScore) {
-        setHScore(score);
-        localStorage.setItem('HighScore', score.toString());
-    }
-}, [score]); // Dependency array should be inside the parentheses
-
-
-
-
-  
-  // console.log(`%c ${gameCharacter}`,'background: #222; color: #bada55')
-
-
-
-  useEffect(()=>{
-    if(props.character === 'naruto'){
-        setGameCharacter(naruto)
-    }else if(props.character === 'hinata'){
-      setGameCharacter(hinata)
-    }else if(props.character === 'kakashi'){
-      setGameCharacter(kakashi)
-    }
-  },[props.character])
+    setHighScore(storedHighScore || 0);
+  }, [storedHighScore]);
 
   useEffect(() => {
-    const handleGameLogic = () => {
-      if (ispause === false) {
-        setScore(score);
-      } else if (ispause === true) {
-        setScore(score++);
+    if (score > storedHighScore) {
+      setHighScore(score);
+      localStorage.setItem('HighScore', score.toString());
+    }
+  }, [score, storedHighScore]);
+
+  useEffect(() => {
+    if (character === 'naruto') {
+      setGameCharacter(naruto);
+    } else if (character === 'hinata') {
+      setGameCharacter(hinata);
+    } else if (character === 'kakashi') {
+      setGameCharacter(kakashi);
+    }
+  }, [character]);
+
+  useEffect(() => {
+    const jumpHero = (event) => {
+      if (event.key === 'ArrowUp' && jump === false) {
+        setJump(true);
       }
-
-      let Hero = heroRef.current;
-      let Villan = villanRef.current;
-
-      let Hero_top = parseInt(
-        window.getComputedStyle(Hero).getPropertyValue("top")
-      );
-      let villan_left = parseInt(
-        window.getComputedStyle(Villan).getPropertyValue("left")
-      );
-
-      if (portrait === false) {
-        if ((villan_left < 0) & (villan_left > -50) & (Hero_top > 300)) {
-          Swal.fire("Game Over");
-          // console.log("over")
-          setScore(0);
-          setIspause(false);
-        }
-      }
-
-      if (window.matchMedia("(max-width: 1000px)").matches) {
-        if ((villan_left < 0) & (villan_left > -50) & (Hero_top > 150)) {
-          Swal.fire("Game Over");
-          // console.log("over")
-          setScore(0);
-          setIspause(false);
-        }
-      }
-
-
-      // highScore
-
-      
-       
-
-      // 
     };
 
-    const handleJumpTimeout = () => {
-      if (jump === true) {
+    const handleGameLogic = () => {
+      if (!isPause) {
+        return;
+      }
+
+      setScore((current) => current + 1);
+
+      const hero = heroRef.current;
+      const villan = villanRef.current;
+      if (!hero || !villan) {
+        return;
+      }
+
+      const heroTop = parseInt(window.getComputedStyle(hero).getPropertyValue('top'), 10);
+      const villanLeft = parseInt(window.getComputedStyle(villan).getPropertyValue('left'), 10);
+
+      if (!portrait && villanLeft < 0 && villanLeft > -50 && heroTop > 300) {
+        Swal.fire('Game Over');
+        setScore(0);
+        setIsPause(false);
+      }
+
+      if (window.matchMedia('(max-width: 1000px)').matches && villanLeft < 0 && villanLeft > -50 && heroTop > 150) {
+        Swal.fire('Game Over');
+        setScore(0);
+        setIsPause(false);
+      }
+    };
+
+    const handleJumpTimeout = window.setTimeout(() => {
+      if (jump) {
         setJump(false);
       }
-    };
+    }, 1000);
 
-    const gameInterval = setInterval(handleGameLogic, 20);
-
-    setTimeout(handleJumpTimeout, 1000);
-
-    window.addEventListener("keydown", jumpHero); // Attach keydown event listener
+    const gameInterval = window.setInterval(handleGameLogic, 20);
+    window.addEventListener('keydown', jumpHero);
 
     return () => {
-      clearInterval(gameInterval);
-      // window.removeEventListener("keydown", jumpHero); // Remove the keydown event listener on component unmount
+      window.clearInterval(gameInterval);
+      window.clearTimeout(handleJumpTimeout);
+      window.removeEventListener('keydown', jumpHero);
     };
-  }, [jump, ispause]);
+  }, [jump, isPause, portrait]);
 
-  const jumpHero = (e) => {
-    if (e.key === "ArrowUp") {
-      if (jump === false) {
-        setJump(!jump);
-      }
-    }
-  };
+  return portrait ? (
+    <div className="ChangeModal">
+      Rotate You device!
+      <img src={rotate} alt="Rotate device" />
+    </div>
+  ) : (
+    <div className="game-shell">
+      <div className="game">
+        <div className="top">
+          <img src={Logo} alt="logo" />
+          <button
+            className="play"
+            onClick={() => {
+              setIsPause((current) => !current);
+              setScore(0);
+            }}
+          >
+            {isPause ? 'Pause' : 'Play'}
+          </button>
+          <div>
+            <div>HighScore :{highScore}</div>
+            <div ref={scoreRef} className="score">
+              Score : {score}
+            </div>
+          </div>
+        </div>
+
+        <div id="hero" className={jump ? 'jump-animation' : ''} ref={heroRef} onClick={() => setJump(true)}>
+          <img src={gameCharacter} alt="hero" />
+        </div>
+        <div id="villan" className={isPause ? 'villan-animation' : ''} ref={villanRef}>
+          <img src={viallan} alt="villain" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Game(props) {
+  const { activeMatch } = useMatchmaking();
 
   return (
-    <>
-      <ErrorBoundary FallbackComponent={ErrorFallback}>
-        {portrait ? (
-          <div className="ChangeModal">
-            Rotate You device!
-            <img src={rotate} />
-          </div>
-        ) : (
-          <>
-            <div className="game">
-              <div className="top">
-                <img src={Logo} alt="logo" />
-                <button
-                  className="play"
-                  onClick={() => {
-                    setIspause(!ispause);
-                    setScore(0);
-                  }}
-                >
-                  {ispause ? "Pause" : "Play"}
-                </button>
-                <div>
-                  <div>
-            HighScore :{hscore}
-            </div>
-                  <div ref={Score} className="score">
-                    Score : {score}
-                  </div>
-                </div>
-              </div>
-
-              <div
-                id="hero"
-                className={`${jump ? "jump-animation" : ""}`}
-                ref={heroRef}
-                onClick={() => setJump(!jump)}
-              >
-                <img src={gameCharacter} alt="" />
-              </div>
-              <div
-                id="villan"
-                className={`${ispause ? "villan-animation" : ""}`}
-                ref={villanRef}
-              >
-                <img src={viallan} alt="" />
-              </div>
-            </div>
-          </>
-        )}
-      </ErrorBoundary>
-    </>
+    <ErrorBoundary FallbackComponent={ErrorFallback}>
+      {activeMatch?.status === 'live' ? <MultiplayerArena /> : <LegacyRunner character={props.character} />}
+    </ErrorBoundary>
   );
 }
 

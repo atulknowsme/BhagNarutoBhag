@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuthSession } from '../context/AuthSessionContext';
-import { matchmakingApi } from '../services/matchmakingApi';
+import { useMatchmaking } from '../context/MatchmakingContext';
 
 const queueModes = [
   {
     title: 'Public 2v2 Queue',
     description: 'Fastest route into live arena matches once matchmaking is connected.',
-    status: 'Active API',
+    status: 'Socket live',
   },
   {
     title: 'Private Room',
@@ -25,120 +24,44 @@ const queueModes = [
 function Home() {
   const navigate = useNavigate();
   const { profile, signOut } = useAuthSession();
-  const [queueState, setQueueState] = useState({ queued: false, queueSize: 0, room: null });
-  const [queueFeedback, setQueueFeedback] = useState('');
-  const [queueError, setQueueError] = useState('');
-  const [queueLoading, setQueueLoading] = useState(false);
+  const { queueError, queueFeedback, queueLoading, queueState, joinQueue, leaveQueue, socketConnected } = useMatchmaking();
 
-  const controlCards = useMemo(
-    () => [
-      {
-        label: 'Identity',
-        value: 'Verified',
-        detail: 'Email OTP account linked and session restored locally.',
-      },
-      {
-        label: 'Queue',
-        value: queueState.queued ? 'Waiting' : 'Idle',
-        detail: queueState.queued
-          ? `${queueState.queueSize} players currently waiting in Redis-backed matchmaking.`
-          : 'Join the queue to create the first room through nodeserver.',
-      },
-      {
-        label: 'Backend',
-        value: 'Redis + Node',
-        detail: 'Queue state lives in Redis while room creation remains in the nodeserver process.',
-      },
-    ],
-    [queueState.queued, queueState.queueSize],
-  );
-
-  useEffect(() => {
-    if (!profile?.id) {
-      return undefined;
-    }
-
-    let active = true;
-
-    const syncQueueStatus = async () => {
-      try {
-        const status = await matchmakingApi.getQueueStatus(profile.id);
-        if (!active) {
-          return;
-        }
-
-        setQueueState((current) => ({
-          ...current,
-          ...status,
-        }));
-      } catch {
-        if (!active) {
-          return;
-        }
-
-        setQueueError('Queue service is not reachable right now.');
-      }
-    };
-
-    void syncQueueStatus();
-    const interval = window.setInterval(syncQueueStatus, 5000);
-
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [profile?.id]);
+  const controlCards = [
+    {
+      label: 'Identity',
+      value: 'Verified',
+      detail: 'Email OTP account linked and session restored locally.',
+    },
+    {
+      label: 'Queue',
+      value: queueState.queued ? 'Waiting' : 'Idle',
+      detail: queueState.queued
+        ? `${queueState.queueSize} players currently waiting in Redis-backed matchmaking.`
+        : 'Join the queue to create the first room through nodeserver.',
+    },
+    {
+      label: 'Socket',
+      value: socketConnected ? 'Connected' : 'Offline',
+      detail: socketConnected
+        ? 'Queue updates now stream from nodeserver without polling.'
+        : 'Realtime sync is disconnected. HTTP actions still work when the API is reachable.',
+    },
+  ];
 
   const navigateToCharacter = () => {
     navigate('/BhagNarutoBhag/chooseCharacter');
   };
 
   const handleJoinQueue = async () => {
-    if (!profile?.id) {
-      return;
-    }
+    const result = await joinQueue();
 
-    setQueueLoading(true);
-    setQueueError('');
-    setQueueFeedback('');
-
-    try {
-      const result = await matchmakingApi.joinQueue(profile.id);
-      setQueueState({
-        queued: result.status !== 'matched',
-        queueSize: result.queueSize,
-        room: result.room,
-      });
-      setQueueFeedback(
-        result.status === 'matched'
-          ? `Room ${result.room.id} created for ${result.room.playerIds.length} players.`
-          : 'You joined the 2v2 queue.',
-      );
-    } catch (error) {
-      setQueueError(error.message);
-    } finally {
-      setQueueLoading(false);
+    if (result) {
+      navigate('/BhagNarutoBhag/waiting-room');
     }
   };
 
   const handleLeaveQueue = async () => {
-    if (!profile?.id) {
-      return;
-    }
-
-    setQueueLoading(true);
-    setQueueError('');
-    setQueueFeedback('');
-
-    try {
-      const result = await matchmakingApi.leaveQueue(profile.id);
-      setQueueState({ queued: false, queueSize: result.queueSize, room: null });
-      setQueueFeedback(result.removed ? 'You left the queue.' : 'You were not in the queue.');
-    } catch (error) {
-      setQueueError(error.message);
-    } finally {
-      setQueueLoading(false);
-    }
+    await leaveQueue();
   };
 
   const handleSignOut = () => {
@@ -153,13 +76,13 @@ function Home() {
           <article className="hub-hero">
             <div className="hub-hero__header">
               <p className="hub-card__eyebrow">Arena Lobby</p>
-              <span className="hub-pill">Redis queue live</span>
+              <span className="hub-pill">{socketConnected ? 'Socket online' : 'Socket reconnecting'}</span>
             </div>
 
             <h1>{profile?.displayName ?? 'Hidden Arena Lobby'}</h1>
             <p className="hub-card__copy">
               {profile
-                ? `Signed in through ${profile.verifiedChannel}. Your profile, wallet, and protected routes are active. The queue button now talks to nodeserver matchmaking APIs.`
+                ? `Signed in through ${profile.verifiedChannel}. Your profile, wallet, and protected routes are active. Queue updates now stream over Socket.IO after you subscribe.`
                 : 'Profile not found. Return to onboarding and verify your account again.'}
             </p>
 
@@ -180,7 +103,7 @@ function Home() {
 
             <div className="hub-actions hub-actions--primary">
               <button className="home_start-game" type="button" onClick={handleJoinQueue} disabled={queueLoading}>
-                {queueLoading ? 'Syncing...' : queueState.queued ? 'Refresh Queue' : 'Join 2v2 Queue'}
+                {queueLoading ? 'Syncing...' : queueState.queued ? 'Enter Waiting Room' : 'Join 2v2 Queue'}
               </button>
               <button className="hub-link" type="button" onClick={handleLeaveQueue} disabled={queueLoading}>
                 Leave Queue

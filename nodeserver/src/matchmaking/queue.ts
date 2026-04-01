@@ -26,6 +26,10 @@ const popPlayersForMatch = async () => {
 
 export const buildMatchmakingQueue = (roomManager: RoomManager) => {
   return {
+    async listQueuedPlayerIds() {
+      return redis.lRange(QUEUE_KEY, 0, -1);
+    },
+
     async enqueue(playerId: string) {
       const playerKey = buildPlayerKey(playerId);
       const alreadyQueued = await redis.exists(playerKey);
@@ -33,7 +37,7 @@ export const buildMatchmakingQueue = (roomManager: RoomManager) => {
       if (alreadyQueued) {
         return {
           status: 'already-queued' as const,
-          room: null,
+          room: roomManager.findRoomByPlayerId(playerId),
           queueSize: await redis.lLen(QUEUE_KEY),
         };
       }
@@ -91,12 +95,14 @@ export const buildMatchmakingQueue = (roomManager: RoomManager) => {
         return {
           queued: false,
           queueSize,
+          room: null,
         };
       }
 
       return {
         queued: (await redis.exists(buildPlayerKey(playerId))) === 1,
         queueSize,
+        room: roomManager.findRoomByPlayerId(playerId),
       };
     },
   };

@@ -8,6 +8,7 @@ import Auth from '../pages/Auth';
 import Game from '../pages/Game';
 import Home from '../pages/Home';
 import { NotFound } from '../pages/NotFound';
+import WaitingRoom from '../pages/WaitingRoom';
 import { PublicOnlyRoute, RequireAuth } from './guards';
 
 export const AppRouter = () => {
@@ -23,6 +24,7 @@ export const AppRouter = () => {
 
           <Route element={<RequireAuth />}>
             <Route path="/BhagNarutoBhag/home" element={<Home />} />
+            <Route path="/BhagNarutoBhag/waiting-room" element={<WaitingRoom />} />
             <Route path="/BhagNarutoBhag/game" element={<Game character={selectedCharter} />} />
             <Route
               path="/BhagNarutoBhag/chooseCharacter"

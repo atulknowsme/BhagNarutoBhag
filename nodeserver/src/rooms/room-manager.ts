@@ -1,5 +1,3 @@
-import { createId } from '../utils/ids.js';
-
 type Room = {
   id: string;
   playerIds: string[];
@@ -13,7 +11,7 @@ export const buildRoomManager = () => {
   return {
     createRoom(playerIds: string[], mode = '2v2') {
       const room: Room = {
-        id: `room_${createId()}`,
+        id: `room_${crypto.randomUUID()}`,
         playerIds,
         mode,
         createdAt: new Date().toISOString(),
@@ -24,6 +22,9 @@ export const buildRoomManager = () => {
     },
     getRoom(roomId: string) {
       return rooms.get(roomId) ?? null;
+    },
+    findRoomByPlayerId(playerId: string) {
+      return Array.from(rooms.values()).find((room) => room.playerIds.includes(playerId)) ?? null;
     },
     listRooms() {
       return Array.from(rooms.values());

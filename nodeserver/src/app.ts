@@ -43,6 +43,12 @@ const queueStatusQuerySchema = z.object({
   userId: z.string().uuid().optional(),
 });
 
+const socketSubscribeSchema = z.object({
+  userId: z.uuid(),
+});
+
+const getUserRoom = (userId: string) => `user:${userId}`;
+
 export const buildApp = () => {
   const logger = buildLogger(env.NODE_ENV, env.LOG_LEVEL);
   const app = express();
@@ -56,6 +62,17 @@ export const buildApp = () => {
 
   const roomManager = buildRoomManager();
   const matchmakingQueue = buildMatchmakingQueue(roomManager);
+
+  const emitQueueSnapshot = async (userId: string) => {
+    const status = await matchmakingQueue.getStatus(userId);
+    io.to(getUserRoom(userId)).emit('matchmaking:queue-status', status);
+    return status;
+  };
+
+  const emitSnapshotsForQueuedPlayers = async () => {
+    const queuedPlayerIds = await matchmakingQueue.listQueuedPlayerIds();
+    await Promise.all(queuedPlayerIds.map((playerId) => emitQueueSnapshot(playerId)));
+  };
 
   app.use(
     cors({
@@ -138,6 +155,21 @@ export const buildApp = () => {
 
     try {
       const result = await matchmakingQueue.enqueue(parsed.data.userId);
+      await emitQueueSnapshot(parsed.data.userId);
+      await emitSnapshotsForQueuedPlayers();
+
+      if (result.room) {
+        await Promise.all(
+          result.room.playerIds.map(async (playerId) => {
+            const status = await emitQueueSnapshot(playerId);
+            io.to(getUserRoom(playerId)).emit('matchmaking:room-ready', {
+              ...status,
+              room: result.room,
+            });
+          }),
+        );
+      }
+
       return response.status(200).json(result);
     } catch (error) {
       logger.error({ error }, 'queue join failed');
@@ -153,6 +185,8 @@ export const buildApp = () => {
 
     try {
       const result = await matchmakingQueue.leave(parsed.data.userId);
+      await emitQueueSnapshot(parsed.data.userId);
+      await emitSnapshotsForQueuedPlayers();
       return response.status(200).json(result);
     } catch (error) {
       logger.error({ error }, 'queue leave failed');
@@ -181,6 +215,23 @@ export const buildApp = () => {
 
   io.on('connection', (socket) => {
     logger.info({ socketId: socket.id }, 'socket connected');
+
+    socket.on('matchmaking:subscribe', async (payload) => {
+      const parsed = socketSubscribeSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('matchmaking:error', { error: 'Invalid subscribe payload' });
+        return;
+      }
+
+      const userRoom = getUserRoom(parsed.data.userId);
+      await socket.join(userRoom);
+      const status = await matchmakingQueue.getStatus(parsed.data.userId);
+      socket.emit('matchmaking:queue-status', status);
+
+      if (status.room) {
+        socket.emit('matchmaking:room-ready', status);
+      }
+    });
 
     socket.on('disconnect', () => {
       logger.info({ socketId: socket.id }, 'socket disconnected');

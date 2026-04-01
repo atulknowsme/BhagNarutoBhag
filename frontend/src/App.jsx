@@ -1,10 +1,13 @@
 import { AppRouter } from './router/router';
 import { AuthSessionProvider } from './context/AuthSessionContext';
+import { MatchmakingProvider } from './context/MatchmakingContext';
 
 function App() {
   return (
     <AuthSessionProvider>
-      <AppRouter />
+      <MatchmakingProvider>
+        <AppRouter />
+      </MatchmakingProvider>
     </AuthSessionProvider>
   );
 }

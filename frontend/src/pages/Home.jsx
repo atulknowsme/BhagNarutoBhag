@@ -1,26 +1,18 @@
-import { useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from 'react-router-dom';
 
-const PROFILE_STORAGE_KEY = "bnb_profile";
+import { useAuthSession } from '../context/AuthSessionContext';
 
 function Home() {
   const navigate = useNavigate();
-  const storedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
-  const profile = useMemo(() => {
-    try {
-      return storedProfile ? JSON.parse(storedProfile) : null;
-    } catch {
-      return null;
-    }
-  }, [storedProfile]);
+  const { profile, signOut } = useAuthSession();
 
   const navigateToCharacter = () => {
     navigate('/BhagNarutoBhag/chooseCharacter');
   };
 
   const handleSignOut = () => {
-    localStorage.removeItem(PROFILE_STORAGE_KEY);
-    navigate('/BhagNarutoBhag/');
+    signOut();
+    navigate('/BhagNarutoBhag/', { replace: true });
   };
 
   return (
@@ -32,7 +24,7 @@ function Home() {
           <p className="hub-card__copy">
             {profile
               ? `Verified via ${profile.verifiedChannel}. Wallet ready with ${profile.wallet?.coins ?? 0} coins.`
-              : 'Profile not found in local storage. Re-enter the arena through onboarding.'}
+              : 'Profile not found. Return to onboarding and verify your account again.'}
           </p>
 
           <div className="hub-actions">

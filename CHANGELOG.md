@@ -6,10 +6,11 @@ All notable changes to this repository should be documented in this file.
 
 ### Added
 - Frontend onboarding flow with username check, email OTP request, OTP verification, and profile bootstrap into the home lobby.
+- Frontend auth session provider with local profile bootstrap and guarded routes for authenticated screens.
 
 ### Changed
 - Hardened nodeserver auth flow with email normalization, OTP resend throttling, clearer HTTP error handling, and stricter profile route validation.
-- Frontend routing now starts at the auth screen and redirects verified users into the home hub.
+- Frontend routing now starts at the auth screen, restores stored profiles on reload, and redirects signed-out users away from protected routes.
 
 ## [2026-03-28]
 

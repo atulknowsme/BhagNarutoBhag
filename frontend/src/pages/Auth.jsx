@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useAuthSession } from '../context/AuthSessionContext';
 import { authApi } from '../services/authApi';
-
-const PROFILE_STORAGE_KEY = 'bnb_profile';
 
 const initialForm = {
   username: '',
@@ -13,6 +12,7 @@ const initialForm = {
 
 export default function Auth() {
   const navigate = useNavigate();
+  const { signIn } = useAuthSession();
   const [form, setForm] = useState(initialForm);
   const [step, setStep] = useState('identity');
   const [requestMeta, setRequestMeta] = useState(null);
@@ -73,9 +73,9 @@ export default function Auth() {
       });
 
       const profile = await authApi.getProfile(verification.user.id);
-      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+      signIn(profile);
       setFeedback('Identity sealed. Redirecting to mission control...');
-      navigate('/BhagNarutoBhag/home');
+      navigate('/BhagNarutoBhag/home', { replace: true });
     } catch (requestError) {
       setError(requestError.message);
     } finally {

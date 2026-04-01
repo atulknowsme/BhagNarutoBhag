@@ -1,11 +1,12 @@
-import {AppRouter} from './router/router'
+import { AppRouter } from './router/router';
+import { AuthSessionProvider } from './context/AuthSessionContext';
 
 function App() {
   return (
-    <>
-      <AppRouter/>
-    </>
-  )
+    <AuthSessionProvider>
+      <AppRouter />
+    </AuthSessionProvider>
+  );
 }
 
-export default App
+export default App;

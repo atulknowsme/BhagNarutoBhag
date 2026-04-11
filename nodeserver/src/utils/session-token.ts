@@ -70,7 +70,7 @@ export const verifySessionToken = (token: string, secret: string) => {
 
     const payload = JSON.parse(decodeBase64Url(encodedPayload)) as SessionPayload;
     const now = Math.floor(Date.now() / 1000);
-    if (!payload.sub || !payload.username || !payload.exp || payload.exp <= now) {
+    if (!payload.sub || !payload.username || !payload.iat || !payload.exp || payload.exp <= payload.iat || payload.exp <= now) {
       return null;
     }
 

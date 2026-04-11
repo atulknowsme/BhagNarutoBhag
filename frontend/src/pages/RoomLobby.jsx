@@ -67,7 +67,9 @@ export default function RoomLobby() {
 
           <h1>{roomState.status === 'ready' ? 'Squad locked in' : 'Prepare your squad'}</h1>
           <p className="room-lobby__copy">
-            All four players must ready up before the live match handoff can happen. This screen is now driven by room-wide socket events.
+            {roomState.mode === 'solo'
+              ? 'Solo is a 1v1 duel. Both players must ready up before the live match handoff can happen.'
+              : 'Duo is a 2v2 room. Teammates share a side and all four players must ready up before launch.'}
           </p>
 
           <div className="room-lobby__metrics">
@@ -76,14 +78,14 @@ export default function RoomLobby() {
               <strong>{roomState.id}</strong>
             </div>
             <div>
+              <span>Mode</span>
+              <strong>{roomState.mode.toUpperCase()}</strong>
+            </div>
+            <div>
               <span>Ready Count</span>
               <strong>
                 {roomState.readyCount} / {roomState.players.length}
               </strong>
-            </div>
-            <div>
-              <span>Status</span>
-              <strong>{roomState.status === 'ready' ? 'Launch ready' : 'Awaiting players'}</strong>
             </div>
           </div>
 
@@ -117,7 +119,9 @@ export default function RoomLobby() {
             <div className="room-lobby__players">
               {roomState.players.map((player, index) => (
                 <div key={player.userId} className={`room-lobby__player ${player.ready ? 'room-lobby__player--ready' : ''}`}>
-                  <span>Slot {index + 1}</span>
+                  <span>
+                    {roomState.mode === 'duo' ? `${player.teamId.toUpperCase()} • Slot ${index + 1}` : `Slot ${index + 1}`}
+                  </span>
                   <strong>{player.userId === profile?.id ? `${profile.displayName} (You)` : player.userId}</strong>
                   <p>{player.ready ? 'Ready for launch' : 'Waiting on confirmation'}</p>
                 </div>
@@ -129,7 +133,7 @@ export default function RoomLobby() {
             <p className="hub-card__eyebrow">Launch Notes</p>
             <div className="room-lobby__notes">
               <p>Room membership is now synchronized through Socket.IO room subscriptions.</p>
-              <p>Ready toggles are broadcast to every player in the room immediately.</p>
+              <p>{roomState.mode === 'solo' ? 'Each player is their own side in solo.' : 'Duo uses alpha vs bravo team assignment.'}</p>
               <p>The next step is replacing the old runner loop with a true multiplayer arena scene.</p>
             </div>
           </div>

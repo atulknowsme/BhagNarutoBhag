@@ -6,7 +6,7 @@ import { useMatchmaking } from '../context/MatchmakingContext';
 
 const systemNotes = [
   'Queue status now arrives over Socket.IO after the user subscribes on connect.',
-  'Rooms are created inside nodeserver as soon as four players are popped from the queue.',
+  'Solo rooms launch at 2 players, duo rooms launch at 4 players.',
   'Once a room exists, this page immediately hands off into the pre-match room screen.',
 ];
 
@@ -42,11 +42,11 @@ export default function WaitingRoom() {
             <span className="hub-pill">{socketConnected ? 'Realtime locked' : 'Realtime reconnecting'}</span>
           </div>
 
-          <h1>{queueState.room ? 'Opening squad room' : 'Holding for squad formation'}</h1>
+          <h1>{queueState.room ? 'Opening squad room' : `Holding for ${queueState.mode} formation`}</h1>
           <p className="waiting-room__copy">
             {queueState.room
               ? `Room ${queueState.room.id} is ready. The client will hand off into the shared room as soon as the room snapshot is synced.`
-              : `${profile?.displayName ?? 'Your account'} is live in matchmaking. Stay here while the queue fills and the nodeserver prepares a room.`}
+              : `${profile?.displayName ?? 'Your account'} is live in the ${queueState.mode} queue. Stay here while the nodeserver completes the roster.`}
           </p>
 
           <div className="waiting-room__metrics">
@@ -55,8 +55,8 @@ export default function WaitingRoom() {
               <strong>{queueState.queueSize}</strong>
             </div>
             <div>
-              <span>Status</span>
-              <strong>{queueState.room ? 'Handoff' : queueState.queued ? 'Searching' : 'Idle'}</strong>
+              <span>Mode</span>
+              <strong>{queueState.mode.toUpperCase()}</strong>
             </div>
             <div>
               <span>Socket</span>
@@ -69,7 +69,7 @@ export default function WaitingRoom() {
 
           <div className="waiting-room__actions">
             <button className="home_start-game" type="button" disabled={!queueState.room}>
-              {queueState.room ? 'Opening Room' : 'Searching for Players'}
+              {queueState.room ? 'Opening Room' : `Searching ${queueState.mode}`}
             </button>
             <button className="hub-link hub-link--ghost" type="button" onClick={handleLeaveQueue} disabled={queueLoading}>
               Leave Queue
@@ -82,18 +82,21 @@ export default function WaitingRoom() {
 
         <aside className="waiting-room__rail">
           <div className="waiting-room__panel">
-            <p className="hub-card__eyebrow">Room Feed</p>
+            <p className="hub-card__eyebrow">Queue Feed</p>
             <div className="waiting-room__room-id">
               <span>Current Room</span>
               <strong>{queueState.room?.id ?? 'Pending'}</strong>
             </div>
             <div className="waiting-room__player-list">
-              {(queueState.room?.playerIds ?? ['slot-1', 'slot-2', 'slot-3', 'slot-4']).map((playerId, index) => (
-                <div key={playerId} className="waiting-room__player-card">
-                  <span>Slot {index + 1}</span>
-                  <strong>{queueState.room ? playerId : 'Awaiting player'}</strong>
-                </div>
-              ))}
+              {Array.from({ length: queueState.mode === 'solo' ? 2 : 4 }).map((_, index) => {
+                const playerId = queueState.room?.playerIds?.[index];
+                return (
+                  <div key={`slot-${index + 1}`} className="waiting-room__player-card">
+                    <span>Slot {index + 1}</span>
+                    <strong>{playerId ?? 'Awaiting player'}</strong>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

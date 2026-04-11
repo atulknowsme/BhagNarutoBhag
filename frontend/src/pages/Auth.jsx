@@ -13,6 +13,7 @@ const initialForm = {
 export default function Auth() {
   const navigate = useNavigate();
   const { signIn } = useAuthSession();
+  const [mode, setMode] = useState('signup');
   const [form, setForm] = useState(initialForm);
   const [step, setStep] = useState('identity');
   const [requestMeta, setRequestMeta] = useState(null);
@@ -32,6 +33,15 @@ export default function Auth() {
     }));
   };
 
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setStep('identity');
+    setRequestMeta(null);
+    setFeedback('');
+    setError('');
+    setForm(initialForm);
+  };
+
   const handleIdentitySubmit = async (event) => {
     event.preventDefault();
     setLoading(true);
@@ -39,12 +49,14 @@ export default function Auth() {
     setFeedback('');
 
     try {
-      const usernameStatus = await authApi.checkUsername(normalizedUsername);
-      if (!usernameStatus.available) {
-        throw new Error('This shinobi name is already taken. Choose another username.');
+      if (mode === 'signup') {
+        const usernameStatus = await authApi.checkUsername(normalizedUsername);
+        if (!usernameStatus.available) {
+          throw new Error('This shinobi name is already taken. Choose another username.');
+        }
       }
 
-      const otpResponse = await authApi.requestOtp(normalizedEmail);
+      const otpResponse = await authApi.requestOtp({ mode, target: normalizedEmail });
       setRequestMeta(otpResponse);
       setStep('otp');
       setFeedback(
@@ -67,14 +79,15 @@ export default function Auth() {
 
     try {
       const verification = await authApi.verifyOtp({
-        username: normalizedUsername,
+        mode,
+        username: mode === 'signup' ? normalizedUsername : undefined,
         target: normalizedEmail,
         otp: form.otp.trim(),
       });
 
       const profile = await authApi.getProfile(verification.user.id);
       signIn(profile);
-      setFeedback('Identity sealed. Redirecting to mission control...');
+      setFeedback(mode === 'signup' ? 'Identity sealed. Redirecting to mission control...' : 'Signed in. Redirecting to mission control...');
       navigate('/BhagNarutoBhag/home', { replace: true });
     } catch (requestError) {
       setError(requestError.message);
@@ -98,14 +111,16 @@ export default function Auth() {
       <div className="auth-shell">
         <div className="auth-shell__story">
           <p className="auth-kicker">BhagNarutoBhag V2</p>
-          <h1>Enter the Hidden Arena</h1>
+          <h1>{mode === 'signup' ? 'Enter the Hidden Arena' : 'Return to the Hidden Arena'}</h1>
           <p className="auth-copy">
-            Reserve your shinobi name, verify your email, and unlock the battle lobby before the match queue opens.
+            {mode === 'signup'
+              ? 'Reserve your shinobi name, verify your email, and unlock the battle lobby before the match queue opens.'
+              : 'Use email OTP to sign back in and restore your profile, wallet, and protected match flow.'}
           </p>
           <div className="auth-stats">
             <div>
               <span>Mode</span>
-              <strong>2v2 arena</strong>
+              <strong>{mode === 'signup' ? 'Create account' : 'Sign in'}</strong>
             </div>
             <div>
               <span>Auth</span>
@@ -113,35 +128,61 @@ export default function Auth() {
             </div>
             <div>
               <span>Status</span>
-              <strong>{step === 'identity' ? 'Registration' : 'Verification'}</strong>
+              <strong>{step === 'identity' ? 'Identity' : 'Verification'}</strong>
             </div>
           </div>
         </div>
 
         <div className="auth-panel">
           <div className="auth-panel__header">
+            <div className="auth-toggle" role="tablist" aria-label="Authentication mode">
+              <button
+                className={`auth-toggle__button ${mode === 'signup' ? 'auth-toggle__button--active' : ''}`}
+                type="button"
+                onClick={() => switchMode('signup')}
+              >
+                Sign Up
+              </button>
+              <button
+                className={`auth-toggle__button ${mode === 'signin' ? 'auth-toggle__button--active' : ''}`}
+                type="button"
+                onClick={() => switchMode('signin')}
+              >
+                Sign In
+              </button>
+            </div>
             <p className="auth-step">Step {step === 'identity' ? '01' : '02'}</p>
-            <h2>{step === 'identity' ? 'Claim your identity' : 'Verify your OTP'}</h2>
+            <h2>
+              {step === 'identity'
+                ? mode === 'signup'
+                  ? 'Claim your identity'
+                  : 'Request your sign-in code'
+                : 'Verify your OTP'}
+            </h2>
             <p>
               {step === 'identity'
-                ? 'Choose a unique username and the email where your OTP should arrive.'
-                : 'Enter the six-digit code to finish onboarding and load your profile.'}
+                ? mode === 'signup'
+                  ? 'Choose a unique username and the email where your OTP should arrive.'
+                  : 'Enter the email already linked to your account. We will send a fresh sign-in OTP.'
+                : 'Enter the six-digit code to finish authentication and load your profile.'}
             </p>
           </div>
 
           {step === 'identity' ? (
             <form className="auth-form" onSubmit={handleIdentitySubmit}>
-              <label>
-                <span>Username</span>
-                <input
-                  value={form.username}
-                  onChange={updateField('username')}
-                  placeholder="naruto_uzumaki"
-                  minLength={3}
-                  maxLength={20}
-                  required
-                />
-              </label>
+              {mode === 'signup' ? (
+                <label>
+                  <span>Username</span>
+                  <input
+                    value={form.username}
+                    onChange={updateField('username')}
+                    placeholder="naruto_uzumaki"
+                    minLength={3}
+                    maxLength={20}
+                    required
+                  />
+                </label>
+              ) : null}
 
               <label>
                 <span>Email</span>
@@ -161,10 +202,12 @@ export default function Auth() {
           ) : (
             <form className="auth-form" onSubmit={handleOtpSubmit}>
               <div className="auth-review">
-                <div>
-                  <span>Username</span>
-                  <strong>{normalizedUsername}</strong>
-                </div>
+                {mode === 'signup' ? (
+                  <div>
+                    <span>Username</span>
+                    <strong>{normalizedUsername}</strong>
+                  </div>
+                ) : null}
                 <div>
                   <span>Email</span>
                   <strong>{normalizedEmail}</strong>
@@ -189,7 +232,7 @@ export default function Auth() {
               </label>
 
               <button className="auth-button" type="submit" disabled={loading}>
-                {loading ? 'Verifying...' : 'Verify and Continue'}
+                {loading ? 'Verifying...' : mode === 'signup' ? 'Create Account' : 'Sign In'}
               </button>
 
               <button className="auth-link" type="button" onClick={handleRestart}>

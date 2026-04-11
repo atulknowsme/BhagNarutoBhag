@@ -15,6 +15,8 @@ import { profileService } from './services/profile.service.js';
 import { HttpError } from './utils/http-error.js';
 import { buildLogger } from './utils/logger.js';
 
+const matchModeSchema = z.enum(['solo', 'duo']);
+
 const usernameSchema = z.object({
   username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
 });
@@ -47,10 +49,17 @@ const profileParamsSchema = z.object({
 
 const queueJoinSchema = z.object({
   userId: z.uuid(),
+  mode: matchModeSchema,
+});
+
+const queueLeaveSchema = z.object({
+  userId: z.uuid(),
+  mode: matchModeSchema.optional(),
 });
 
 const queueStatusQuerySchema = z.object({
   userId: z.string().uuid().optional(),
+  mode: matchModeSchema.optional(),
 });
 
 const socketSubscribeSchema = z.object({
@@ -84,8 +93,8 @@ export const buildApp = () => {
   const roomManager = buildRoomManager();
   const matchmakingQueue = buildMatchmakingQueue(roomManager);
 
-  const emitQueueSnapshot = async (userId: string) => {
-    const status = await matchmakingQueue.getStatus(userId);
+  const emitQueueSnapshot = async (userId: string, mode?: 'solo' | 'duo') => {
+    const status = await matchmakingQueue.getStatus(userId, mode);
     io.to(getUserRoom(userId)).emit('matchmaking:queue-status', status);
     return status;
   };
@@ -104,6 +113,9 @@ export const buildApp = () => {
     io.to(getMatchRoom(roomId)).emit('room:state', room);
     if (room.status === 'ready') {
       io.to(getMatchRoom(roomId)).emit('room:all-ready', room);
+    }
+    if (room.status === 'finished') {
+      io.to(getMatchRoom(roomId)).emit('room:match-ended', room);
     }
     return room;
   };
@@ -188,14 +200,14 @@ export const buildApp = () => {
     }
 
     try {
-      const result = await matchmakingQueue.enqueue(parsed.data.userId);
-      await emitQueueSnapshot(parsed.data.userId);
+      const result = await matchmakingQueue.enqueue(parsed.data.userId, parsed.data.mode);
+      await emitQueueSnapshot(parsed.data.userId, parsed.data.mode);
       await emitSnapshotsForQueuedPlayers();
 
       if (result.room) {
         await Promise.all(
           result.room.playerIds.map(async (playerId) => {
-            const status = await emitQueueSnapshot(playerId);
+            const status = await emitQueueSnapshot(playerId, result.mode);
             io.to(getUserRoom(playerId)).emit('matchmaking:room-ready', {
               ...status,
               room: result.room,
@@ -212,14 +224,14 @@ export const buildApp = () => {
   });
 
   app.post('/matchmaking/queue/leave', async (request, response) => {
-    const parsed = queueJoinSchema.safeParse(request.body);
+    const parsed = queueLeaveSchema.safeParse(request.body);
     if (!parsed.success) {
       return response.status(400).json({ error: 'Invalid queue leave payload' });
     }
 
     try {
-      const result = await matchmakingQueue.leave(parsed.data.userId);
-      await emitQueueSnapshot(parsed.data.userId);
+      const result = await matchmakingQueue.leave(parsed.data.userId, parsed.data.mode);
+      await emitQueueSnapshot(parsed.data.userId, parsed.data.mode);
       await emitSnapshotsForQueuedPlayers();
       return response.status(200).json(result);
     } catch (error) {
@@ -235,7 +247,7 @@ export const buildApp = () => {
     }
 
     try {
-      const result = await matchmakingQueue.getStatus(parsed.data.userId);
+      const result = await matchmakingQueue.getStatus(parsed.data.userId, parsed.data.mode);
       return response.json(result);
     } catch (error) {
       logger.error({ error }, 'queue status failed');
@@ -314,6 +326,43 @@ export const buildApp = () => {
       }
 
       io.to(getMatchRoom(parsed.data.roomId)).emit('room:state', room);
+    });
+
+    socket.on('room:attack', async (payload) => {
+      const parsed = roomSocketSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('room:error', { error: 'Invalid room attack payload' });
+        return;
+      }
+
+      const attackResult = roomManager.attack(parsed.data.roomId, parsed.data.userId);
+      if (!attackResult) {
+        socket.emit('room:error', { error: 'Failed to resolve attack in room' });
+        return;
+      }
+
+      io.to(getMatchRoom(parsed.data.roomId)).emit('room:attack-result', {
+        attackerId: parsed.data.userId,
+        hit: attackResult.hit,
+        targetId: attackResult.targetId,
+      });
+      emitRoomState(parsed.data.roomId);
+    });
+
+    socket.on('room:start-live', async (payload) => {
+      const parsed = roomSocketSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('room:error', { error: 'Invalid room live payload' });
+        return;
+      }
+
+      const room = roomManager.markRoomLive(parsed.data.roomId);
+      if (!room) {
+        socket.emit('room:error', { error: 'Failed to mark room live' });
+        return;
+      }
+
+      emitRoomState(parsed.data.roomId);
     });
 
     socket.on('disconnect', () => {

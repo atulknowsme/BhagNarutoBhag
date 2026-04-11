@@ -27,17 +27,17 @@ export const authApi = {
     });
   },
 
-  requestOtp(target) {
+  requestOtp({ mode, target }) {
     return request('/auth/request-otp', {
       method: 'POST',
-      body: JSON.stringify({ channel: 'email', target }),
+      body: JSON.stringify({ mode, channel: 'email', target }),
     });
   },
 
-  verifyOtp({ username, target, otp }) {
+  verifyOtp({ mode, username, target, otp }) {
     return request('/auth/verify-otp', {
       method: 'POST',
-      body: JSON.stringify({ username, channel: 'email', target, otp }),
+      body: JSON.stringify({ mode, username, channel: 'email', target, otp }),
     });
   },
 

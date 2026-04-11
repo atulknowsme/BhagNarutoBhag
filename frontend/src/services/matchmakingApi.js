@@ -1,22 +1,32 @@
 import { request } from './authApi';
 
 export const matchmakingApi = {
-  joinQueue(userId) {
+  joinQueue(userId, mode) {
     return request('/matchmaking/queue/join', {
       method: 'POST',
-      body: JSON.stringify({ userId }),
+      body: JSON.stringify({ userId, mode }),
     });
   },
 
-  leaveQueue(userId) {
+  leaveQueue(userId, mode) {
     return request('/matchmaking/queue/leave', {
       method: 'POST',
-      body: JSON.stringify({ userId }),
+      body: JSON.stringify({ userId, mode }),
     });
   },
 
-  getQueueStatus(userId) {
-    const params = userId ? `?userId=${encodeURIComponent(userId)}` : '';
-    return request(`/matchmaking/queue/status${params}`);
+  getQueueStatus(userId, mode) {
+    const params = new URLSearchParams();
+
+    if (userId) {
+      params.set('userId', userId);
+    }
+
+    if (mode) {
+      params.set('mode', mode);
+    }
+
+    const query = params.toString();
+    return request(`/matchmaking/queue/status${query ? `?${query}` : ''}`);
   },
 };

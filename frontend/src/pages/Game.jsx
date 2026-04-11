@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
+import { Link } from 'react-router-dom';
 import Swal from 'sweetalert2';
 
 import ErrorFallback from '../Components/Error';
@@ -18,7 +19,7 @@ const MOVE_STEP = 18;
 
 function MultiplayerArena() {
   const { profile } = useAuthSession();
-  const { activeMatch, roomState, moveInRoom } = useMatchmaking();
+  const { activeMatch, roomState, moveInRoom, attackInRoom, lastAttackResult, leaveActiveMatch } = useMatchmaking();
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -33,6 +34,12 @@ function MultiplayerArena() {
         d: { dx: MOVE_STEP, dy: 0 },
       };
 
+      if (event.key === ' ') {
+        event.preventDefault();
+        attackInRoom();
+        return;
+      }
+
       const movement = movementMap[event.key];
       if (!movement) {
         return;
@@ -46,10 +53,36 @@ function MultiplayerArena() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [moveInRoom]);
+  }, [attackInRoom, moveInRoom]);
 
-  const arena = roomState?.arena ?? { width: 880, height: 460, playerSize: 48 };
+  const arena = roomState?.arena ?? { width: 880, height: 460, playerSize: 48, attackRange: 92 };
   const players = roomState?.players ?? [];
+  const currentPlayer = players.find((player) => player.userId === profile?.id) ?? null;
+  const winner = roomState?.winningTeamId
+    ? roomState.mode === 'solo'
+      ? players.find((player) => player.userId === roomState.winnerId) ?? null
+      : roomState.winningTeamId
+    : null;
+
+  const attackMessage = useMemo(() => {
+    if (!lastAttackResult) {
+      return 'Press Space to attack when an enemy player is within range.';
+    }
+
+    if (!lastAttackResult.hit) {
+      return lastAttackResult.attackerId === profile?.id ? 'Your attack missed.' : 'An opponent swung and missed.';
+    }
+
+    if (lastAttackResult.attackerId === profile?.id) {
+      return `Direct hit on ${lastAttackResult.targetId}.`;
+    }
+
+    if (lastAttackResult.targetId === profile?.id) {
+      return 'You were hit. Reposition or strike back.';
+    }
+
+    return `${lastAttackResult.attackerId} hit ${lastAttackResult.targetId}.`;
+  }, [lastAttackResult, profile?.id]);
 
   return (
     <div className="game-shell">
@@ -58,28 +91,39 @@ function MultiplayerArena() {
           <span className="hub-card__eyebrow">Live Match Session</span>
           <h2>{activeMatch?.room?.id ?? roomState?.id}</h2>
           <p>
-            Minimal realtime arena is active. Movement is now synchronized through room socket events while combat still remains a later gameplay pass.
+            {roomState?.mode === 'solo'
+              ? 'Solo 1v1 duel is active. Movement and melee hits are now resolved through room socket events with HP tracked on the server.'
+              : 'Duo 2v2 skirmish is active. Team-based combat resolves on the server with shared room state for all four players.'}
           </p>
         </div>
         <div className="match-brief__meta">
           <div>
             <span>Status</span>
-            <strong>{activeMatch?.status === 'live' ? 'Live' : 'Launching'}</strong>
+            <strong>{roomState?.status === 'finished' ? 'Finished' : activeMatch?.status === 'live' ? 'Live' : 'Launching'}</strong>
           </div>
           <div>
-            <span>Player</span>
-            <strong>{profile?.displayName ?? 'Unknown Ninja'}</strong>
+            <span>Mode</span>
+            <strong>{roomState?.mode?.toUpperCase() ?? 'LIVE'}</strong>
           </div>
           <div>
-            <span>Controls</span>
-            <strong>Arrow keys / WASD</strong>
+            <span>Player HP</span>
+            <strong>
+              {currentPlayer?.hp ?? 0} / {currentPlayer?.maxHp ?? 100}
+            </strong>
           </div>
         </div>
         <div className="match-brief__roster">
           {players.map((player) => (
-            <div key={player.userId} className={`match-brief__player ${player.ready ? 'match-brief__player--ready' : ''}`}>
-              <span>{player.userId === profile?.id ? 'You' : 'Player'}</span>
+            <div
+              key={player.userId}
+              className={`match-brief__player ${player.ready ? 'match-brief__player--ready' : ''} ${!player.isAlive ? 'match-brief__player--down' : ''}`}
+            >
+              <span>
+                {player.userId === profile?.id ? 'You' : 'Player'}
+                {roomState?.mode === 'duo' ? ` • ${player.teamId.toUpperCase()}` : ''}
+              </span>
               <strong>{player.userId === profile?.id ? profile?.displayName ?? player.userId : player.userId}</strong>
+              <p>{player.isAlive ? `${player.hp} HP` : 'Defeated'}</p>
             </div>
           ))}
         </div>
@@ -92,20 +136,24 @@ function MultiplayerArena() {
             <strong>{roomState?.id}</strong>
           </div>
           <div>
-            <span>Players</span>
-            <strong>{players.length}</strong>
+            <span>Alive</span>
+            <strong>{roomState?.aliveCount ?? players.filter((player) => player.isAlive).length}</strong>
           </div>
           <div>
-            <span>Phase</span>
-            <strong>Movement Sync</strong>
+            <span>Mode</span>
+            <strong>{roomState?.mode === 'solo' ? '1v1 Duel' : '2v2 Teams'}</strong>
           </div>
         </div>
+
+        <p className="arena-shell__hint">{attackMessage}</p>
 
         <div className="arena-board" style={{ width: `${arena.width}px`, height: `${arena.height}px` }}>
           {players.map((player, index) => (
             <div
               key={player.userId}
-              className={`arena-player ${player.userId === profile?.id ? 'arena-player--self' : ''}`}
+              className={`arena-player ${player.userId === profile?.id ? 'arena-player--self' : ''} ${
+                player.teamId === currentPlayer?.teamId ? 'arena-player--ally' : 'arena-player--enemy'
+              } ${!player.isAlive ? 'arena-player--down' : ''}`}
               style={{
                 width: `${arena.playerSize}px`,
                 height: `${arena.playerSize}px`,
@@ -113,10 +161,40 @@ function MultiplayerArena() {
               }}
             >
               <span>{index + 1}</span>
-              <strong>{player.userId === profile?.id ? 'You' : 'Ninja'}</strong>
+              <strong>{player.userId === profile?.id ? 'You' : player.teamId === currentPlayer?.teamId ? 'Ally' : 'Enemy'}</strong>
+              <small>{player.hp}</small>
             </div>
           ))}
         </div>
+
+        {roomState?.status === 'finished' ? (
+          <div className="arena-result">
+            <div>
+              <span className="hub-card__eyebrow">Match Result</span>
+              <h3>
+                {roomState.mode === 'solo'
+                  ? winner?.userId === profile?.id
+                    ? 'You win'
+                    : 'Duel complete'
+                  : currentPlayer?.teamId === roomState.winningTeamId
+                    ? 'Your team wins'
+                    : 'Match complete'}
+              </h3>
+              <p>
+                {roomState.mode === 'solo'
+                  ? winner && typeof winner !== 'string'
+                    ? `${winner.userId} is the last ninja standing.`
+                    : 'Winner data is unavailable.'
+                  : `Winning team: ${roomState.winningTeamId?.toUpperCase() ?? 'UNKNOWN'}.`}
+              </p>
+            </div>
+            <div className="arena-result__actions">
+              <Link className="home_start-game" to="/BhagNarutoBhag/home" onClick={leaveActiveMatch}>
+                Return to Lobby
+              </Link>
+            </div>
+          </div>
+        ) : null}
       </section>
     </div>
   );
@@ -263,7 +341,11 @@ function Game(props) {
 
   return (
     <ErrorBoundary FallbackComponent={ErrorFallback}>
-      {activeMatch?.status === 'live' ? <MultiplayerArena /> : <LegacyRunner character={props.character} />}
+      {activeMatch?.status === 'live' || activeMatch?.status === 'finished' ? (
+        <MultiplayerArena />
+      ) : (
+        <LegacyRunner character={props.character} />
+      )}
     </ErrorBoundary>
   );
 }

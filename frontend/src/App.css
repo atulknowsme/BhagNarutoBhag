@@ -426,6 +426,12 @@ a {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.hub-actions--secondary {
+  grid-template-columns: 1fr;
+  width: min(100%, 18rem);
+  margin-top: 0.8rem;
+}
+
 .hub-rail {
   display: grid;
   gap: 1.25rem;
@@ -498,6 +504,11 @@ a {
 .hub-mode-card {
   padding: 1.4rem;
   border-radius: 22px;
+}
+
+.hub-mode-card--active {
+  border-color: rgba(255, 209, 102, 0.26);
+  background: rgba(255, 209, 102, 0.08);
 }
 
 .hub-mode-card h2 {
@@ -958,6 +969,72 @@ a {
 
 .arena-player--self {
   background: linear-gradient(135deg, rgba(104, 211, 145, 0.95), rgba(30, 200, 220, 0.85));
+}
+
+.arena-player--ally {
+  border: 2px solid rgba(104, 211, 145, 0.42);
+}
+
+.arena-player--enemy {
+  border: 2px solid rgba(255, 107, 107, 0.4);
+}
+
+.match-brief__player p {
+  margin-top: 0.45rem;
+  color: var(--muted);
+}
+
+.match-brief__player--down {
+  opacity: 0.55;
+}
+
+.arena-shell__hint {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f7eadf;
+}
+
+.arena-player small {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.arena-player--down {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.arena-result {
+  margin-top: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 209, 102, 0.26);
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.12), rgba(255, 123, 55, 0.08));
+}
+
+.arena-result h3 {
+  margin-top: 0.4rem;
+  font-family: "Bebas Neue", cursive;
+  font-size: 2.2rem;
+  letter-spacing: 0.04em;
+  color: #fff5dc;
+}
+
+.arena-result p {
+  margin-top: 0.4rem;
+  color: var(--muted);
+}
+
+.arena-result__actions {
+  display: flex;
+  gap: 0.8rem;
 }
 
 .top {

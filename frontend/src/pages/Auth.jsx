@@ -85,8 +85,12 @@ export default function Auth() {
         otp: form.otp.trim(),
       });
 
-      const profile = await authApi.getProfile(verification.user.id);
-      signIn(profile);
+      const profile = verification.profile ?? (await authApi.getProfile(verification.session.token));
+      signIn({
+        token: verification.session.token,
+        expiresAt: verification.session.expiresAt,
+        profile,
+      });
       setFeedback(mode === 'signup' ? 'Identity sealed. Redirecting to mission control...' : 'Signed in. Redirecting to mission control...');
       navigate('/BhagNarutoBhag/home', { replace: true });
     } catch (requestError) {
@@ -164,7 +168,7 @@ export default function Auth() {
                 ? mode === 'signup'
                   ? 'Choose a unique username and the email where your OTP should arrive.'
                   : 'Enter the email already linked to your account. We will send a fresh sign-in OTP.'
-                : 'Enter the six-digit code to finish authentication and load your profile.'}
+                : 'Enter the six-digit code to finish authentication and load your protected session.'}
             </p>
           </div>
 

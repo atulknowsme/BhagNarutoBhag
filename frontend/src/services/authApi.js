@@ -1,12 +1,19 @@
+import { readStoredSession } from '../auth/session';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:4000';
 
 const request = async (path, options = {}) => {
+  const session = readStoredSession();
+  const token = options.token ?? session?.token;
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers ?? {}),
+  };
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers ?? {}),
-    },
     ...options,
+    headers,
   });
 
   const isJson = response.headers.get('content-type')?.includes('application/json');
@@ -41,8 +48,12 @@ export const authApi = {
     });
   },
 
-  getProfile(userId) {
-    return request(`/profile/${userId}`);
+  getSession(token) {
+    return request('/auth/session', { token });
+  },
+
+  getProfile(token) {
+    return request('/profile/me', { token });
   },
 };
 

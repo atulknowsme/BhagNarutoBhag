@@ -14,7 +14,7 @@ const initialQueueState = {
 };
 
 export function MatchmakingProvider({ children }) {
-  const { profile } = useAuthSession();
+  const { profile, token } = useAuthSession();
   const socketRef = useRef(null);
   const subscribedRoomRef = useRef(null);
   const [selectedMode, setSelectedMode] = useState('duo');
@@ -28,7 +28,7 @@ export function MatchmakingProvider({ children }) {
   const [socketConnected, setSocketConnected] = useState(false);
 
   useEffect(() => {
-    if (!profile?.id) {
+    if (!profile?.id || !token) {
       socketRef.current?.disconnect();
       socketRef.current = null;
       subscribedRoomRef.current = null;
@@ -43,15 +43,14 @@ export function MatchmakingProvider({ children }) {
       return undefined;
     }
 
-    const socket = createMatchmakingSocket();
+    const socket = createMatchmakingSocket(token);
     socketRef.current = socket;
 
     const handleConnect = () => {
       setSocketConnected(true);
       setQueueError('');
-      socket.emit('matchmaking:subscribe', { userId: profile.id });
       if (subscribedRoomRef.current) {
-        socket.emit('room:subscribe', { roomId: subscribedRoomRef.current, userId: profile.id });
+        socket.emit('room:subscribe', { roomId: subscribedRoomRef.current });
       }
     };
 
@@ -85,7 +84,7 @@ export function MatchmakingProvider({ children }) {
       setSelectedMode(status.mode ?? status.room.mode);
       setRoomState(status.room);
       setQueueFeedback(`Room ${status.room.id} is ready for ${status.room.mode}. Waiting-room sync is live.`);
-      socket.emit('room:subscribe', { roomId: status.room.id, userId: profile.id });
+      socket.emit('room:subscribe', { roomId: status.room.id });
     };
 
     const handleRoomState = (room) => {
@@ -159,7 +158,7 @@ export function MatchmakingProvider({ children }) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [profile?.id]);
+  }, [profile?.id, token]);
 
   const value = useMemo(
     () => ({
@@ -178,13 +177,12 @@ export function MatchmakingProvider({ children }) {
         setQueueError('');
       },
       confirmMatchLaunch() {
-        if (!socketRef.current || !profile?.id || !roomState?.id) {
+        if (!socketRef.current || !roomState?.id) {
           return;
         }
 
         socketRef.current.emit('room:start-live', {
           roomId: roomState.id,
-          userId: profile.id,
         });
         setActiveMatch((current) => (current ? { ...current, status: 'live' } : current));
       },
@@ -192,7 +190,7 @@ export function MatchmakingProvider({ children }) {
         setActiveMatch(null);
       },
       async joinQueue(mode) {
-        if (!profile?.id) {
+        if (!token) {
           return null;
         }
 
@@ -202,7 +200,7 @@ export function MatchmakingProvider({ children }) {
         setSelectedMode(mode);
 
         try {
-          const result = await matchmakingApi.joinQueue(profile.id, mode);
+          const result = await matchmakingApi.joinQueue(mode);
           setQueueState({
             queued: result.status !== 'matched',
             queueSize: result.queueSize,
@@ -227,7 +225,7 @@ export function MatchmakingProvider({ children }) {
         }
       },
       async leaveQueue() {
-        if (!profile?.id) {
+        if (!token) {
           return null;
         }
 
@@ -236,7 +234,7 @@ export function MatchmakingProvider({ children }) {
         setQueueFeedback('');
 
         try {
-          const result = await matchmakingApi.leaveQueue(profile.id, queueState.mode);
+          const result = await matchmakingApi.leaveQueue(queueState.mode);
           subscribedRoomRef.current = null;
           setRoomState(null);
           setActiveMatch(null);
@@ -252,39 +250,36 @@ export function MatchmakingProvider({ children }) {
         }
       },
       toggleRoomReady() {
-        if (!socketRef.current || !profile?.id || !roomState?.id) {
+        if (!socketRef.current || !roomState?.id) {
           return;
         }
 
         socketRef.current.emit('room:toggle-ready', {
           roomId: roomState.id,
-          userId: profile.id,
         });
       },
       moveInRoom(dx, dy) {
-        if (!socketRef.current || !profile?.id || !roomState?.id) {
+        if (!socketRef.current || !roomState?.id) {
           return;
         }
 
         socketRef.current.emit('room:move', {
           roomId: roomState.id,
-          userId: profile.id,
           dx,
           dy,
         });
       },
       attackInRoom() {
-        if (!socketRef.current || !profile?.id || !roomState?.id) {
+        if (!socketRef.current || !roomState?.id) {
           return;
         }
 
         socketRef.current.emit('room:attack', {
           roomId: roomState.id,
-          userId: profile.id,
         });
       },
     }),
-    [activeMatch, lastAttackResult, profile?.id, queueError, queueFeedback, queueLoading, queueState, roomState, selectedMode, socketConnected],
+    [activeMatch, lastAttackResult, queueError, queueFeedback, queueLoading, queueState, roomState, selectedMode, socketConnected, token],
   );
 
   return <MatchmakingContext.Provider value={value}>{children}</MatchmakingContext.Provider>;

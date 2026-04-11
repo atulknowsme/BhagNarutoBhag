@@ -1,10 +1,15 @@
+import { env } from '../config/env.js';
 import { profilesRepository } from '../repositories/profiles.repository.js';
 import { usersRepository } from '../repositories/users.repository.js';
 import { HttpError } from '../utils/http-error.js';
+import { createSessionToken } from '../utils/session-token.js';
 import { otpService } from './otp.service.js';
 
 const normalizeUsername = (username: string) => username.trim();
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const buildSession = (user: { id: string; username: string }) =>
+  createSessionToken({ userId: user.id, username: user.username }, env.SESSION_SECRET, env.SESSION_TTL_SECONDS);
 
 export const authService = {
   async isUsernameAvailable(username: string) {
@@ -55,7 +60,8 @@ export const authService = {
       }
 
       const profile = await profilesRepository.getByUserId(existingUser.id);
-      return { user: existingUser, profile };
+      const session = buildSession(existingUser);
+      return { user: existingUser, profile, session };
     }
 
     const username = normalizeUsername(input.username ?? '');
@@ -80,7 +86,8 @@ export const authService = {
 
     await profilesRepository.createProfileAndWallet(user.id, user.username);
     const profile = await profilesRepository.getByUserId(user.id);
+    const session = buildSession(user);
 
-    return { user, profile };
+    return { user, profile, session };
   },
 };

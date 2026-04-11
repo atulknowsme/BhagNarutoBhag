@@ -1,26 +1,28 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 
-import { PROFILE_STORAGE_KEY, readStoredProfile } from '../auth/session';
+import { clearStoredSession, readStoredSession, writeStoredSession } from '../auth/session';
 
 const AuthSessionContext = createContext(null);
 
 export function AuthSessionProvider({ children }) {
-  const [profile, setProfile] = useState(() => readStoredProfile());
+  const [session, setSession] = useState(() => readStoredSession());
 
   const value = useMemo(
     () => ({
-      profile,
-      isAuthenticated: Boolean(profile),
-      signIn(nextProfile) {
-        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(nextProfile));
-        setProfile(nextProfile);
+      session,
+      token: session?.token ?? null,
+      profile: session?.profile ?? null,
+      isAuthenticated: Boolean(session?.token && session?.profile),
+      signIn(nextSession) {
+        writeStoredSession(nextSession);
+        setSession(nextSession);
       },
       signOut() {
-        localStorage.removeItem(PROFILE_STORAGE_KEY);
-        setProfile(null);
+        clearStoredSession();
+        setSession(null);
       },
     }),
-    [profile],
+    [session],
   );
 
   return <AuthSessionContext.Provider value={value}>{children}</AuthSessionContext.Provider>;

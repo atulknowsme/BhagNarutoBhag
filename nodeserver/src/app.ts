@@ -14,6 +14,7 @@ import { authService } from './services/auth.service.js';
 import { profileService } from './services/profile.service.js';
 import { HttpError } from './utils/http-error.js';
 import { buildLogger } from './utils/logger.js';
+import { verifySessionToken } from './utils/session-token.js';
 
 const matchModeSchema = z.enum(['solo', 'duo']);
 
@@ -43,32 +44,24 @@ const verifyOtpSchema = z.discriminatedUnion('mode', [
   }),
 ]);
 
-const profileParamsSchema = z.object({
-  userId: z.uuid(),
-});
-
 const queueJoinSchema = z.object({
-  userId: z.uuid(),
   mode: matchModeSchema,
 });
 
 const queueLeaveSchema = z.object({
-  userId: z.uuid(),
   mode: matchModeSchema.optional(),
 });
 
 const queueStatusQuerySchema = z.object({
-  userId: z.string().uuid().optional(),
   mode: matchModeSchema.optional(),
 });
 
-const socketSubscribeSchema = z.object({
-  userId: z.uuid(),
+const roomSubscribeSchema = z.object({
+  roomId: z.string().min(1),
 });
 
 const roomSocketSchema = z.object({
   roomId: z.string().min(1),
-  userId: z.uuid(),
 });
 
 const roomMoveSchema = roomSocketSchema.extend({
@@ -78,6 +71,14 @@ const roomMoveSchema = roomSocketSchema.extend({
 
 const getUserRoom = (userId: string) => `user:${userId}`;
 const getMatchRoom = (roomId: string) => `match:${roomId}`;
+
+const getBearerToken = (authorization?: string) => {
+  if (!authorization?.startsWith('Bearer ')) {
+    return null;
+  }
+
+  return authorization.slice('Bearer '.length).trim();
+};
 
 export const buildApp = () => {
   const logger = buildLogger(env.NODE_ENV, env.LOG_LEVEL);
@@ -92,6 +93,22 @@ export const buildApp = () => {
 
   const roomManager = buildRoomManager();
   const matchmakingQueue = buildMatchmakingQueue(roomManager);
+
+  const authenticateRequest = (request: express.Request, response: express.Response) => {
+    const token = getBearerToken(request.headers.authorization);
+    if (!token) {
+      response.status(401).json({ error: 'Missing session token' });
+      return null;
+    }
+
+    const session = verifySessionToken(token, env.SESSION_SECRET);
+    if (!session) {
+      response.status(401).json({ error: 'Invalid or expired session token' });
+      return null;
+    }
+
+    return session;
+  };
 
   const emitQueueSnapshot = async (userId: string, mode?: 'solo' | 'duo') => {
     const status = await matchmakingQueue.getStatus(userId, mode);
@@ -178,13 +195,26 @@ export const buildApp = () => {
     }
   });
 
-  app.get('/profile/:userId', async (request, response) => {
-    const parsed = profileParamsSchema.safeParse(request.params);
-    if (!parsed.success) {
-      return response.status(400).json({ error: 'Invalid profile request' });
+  app.get('/auth/session', async (request, response) => {
+    const session = authenticateRequest(request, response);
+    if (!session) {
+      return;
     }
 
-    const profile = await profileService.getProfile(parsed.data.userId);
+    return response.json({
+      userId: session.sub,
+      username: session.username,
+      expiresAt: new Date(session.exp * 1000).toISOString(),
+    });
+  });
+
+  app.get('/profile/me', async (request, response) => {
+    const session = authenticateRequest(request, response);
+    if (!session) {
+      return;
+    }
+
+    const profile = await profileService.getProfile(session.sub);
 
     if (!profile) {
       return response.status(404).json({ error: 'Profile not found' });
@@ -194,14 +224,19 @@ export const buildApp = () => {
   });
 
   app.post('/matchmaking/queue/join', async (request, response) => {
+    const session = authenticateRequest(request, response);
+    if (!session) {
+      return;
+    }
+
     const parsed = queueJoinSchema.safeParse(request.body);
     if (!parsed.success) {
       return response.status(400).json({ error: 'Invalid queue join payload' });
     }
 
     try {
-      const result = await matchmakingQueue.enqueue(parsed.data.userId, parsed.data.mode);
-      await emitQueueSnapshot(parsed.data.userId, parsed.data.mode);
+      const result = await matchmakingQueue.enqueue(session.sub, parsed.data.mode);
+      await emitQueueSnapshot(session.sub, parsed.data.mode);
       await emitSnapshotsForQueuedPlayers();
 
       if (result.room) {
@@ -218,76 +253,108 @@ export const buildApp = () => {
 
       return response.status(200).json(result);
     } catch (error) {
-      logger.error({ error }, 'queue join failed');
+      logger.error({ error, userId: session.sub }, 'queue join failed');
       return response.status(500).json({ error: 'Failed to join queue' });
     }
   });
 
   app.post('/matchmaking/queue/leave', async (request, response) => {
+    const session = authenticateRequest(request, response);
+    if (!session) {
+      return;
+    }
+
     const parsed = queueLeaveSchema.safeParse(request.body);
     if (!parsed.success) {
       return response.status(400).json({ error: 'Invalid queue leave payload' });
     }
 
     try {
-      const result = await matchmakingQueue.leave(parsed.data.userId, parsed.data.mode);
-      await emitQueueSnapshot(parsed.data.userId, parsed.data.mode);
+      const result = await matchmakingQueue.leave(session.sub, parsed.data.mode);
+      await emitQueueSnapshot(session.sub, parsed.data.mode);
       await emitSnapshotsForQueuedPlayers();
       return response.status(200).json(result);
     } catch (error) {
-      logger.error({ error }, 'queue leave failed');
+      logger.error({ error, userId: session.sub }, 'queue leave failed');
       return response.status(500).json({ error: 'Failed to leave queue' });
     }
   });
 
   app.get('/matchmaking/queue/status', async (request, response) => {
+    const session = authenticateRequest(request, response);
+    if (!session) {
+      return;
+    }
+
     const parsed = queueStatusQuerySchema.safeParse(request.query);
     if (!parsed.success) {
       return response.status(400).json({ error: 'Invalid queue status query' });
     }
 
     try {
-      const result = await matchmakingQueue.getStatus(parsed.data.userId, parsed.data.mode);
+      const result = await matchmakingQueue.getStatus(session.sub, parsed.data.mode);
       return response.json(result);
     } catch (error) {
-      logger.error({ error }, 'queue status failed');
+      logger.error({ error, userId: session.sub }, 'queue status failed');
       return response.status(500).json({ error: 'Failed to fetch queue status' });
     }
   });
 
-  app.get('/rooms', async (_request, response) => {
+  app.get('/rooms', async (request, response) => {
+    const session = authenticateRequest(request, response);
+    if (!session) {
+      return;
+    }
+
+    logger.debug({ userId: session.sub }, 'rooms requested');
     return response.json({ rooms: roomManager.listRooms() });
   });
 
-  io.on('connection', (socket) => {
-    logger.info({ socketId: socket.id }, 'socket connected');
+  io.use((socket, next) => {
+    const authToken = typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
+    const headerToken = typeof socket.handshake.headers.authorization === 'string'
+      ? getBearerToken(socket.handshake.headers.authorization)
+      : null;
+    const token = authToken ?? headerToken;
 
-    socket.on('matchmaking:subscribe', async (payload) => {
-      const parsed = socketSubscribeSchema.safeParse(payload);
-      if (!parsed.success) {
-        socket.emit('matchmaking:error', { error: 'Invalid subscribe payload' });
-        return;
-      }
+    if (!token) {
+      next(new Error('Missing session token'));
+      return;
+    }
 
-      const userRoom = getUserRoom(parsed.data.userId);
-      await socket.join(userRoom);
-      const status = await matchmakingQueue.getStatus(parsed.data.userId);
-      socket.emit('matchmaking:queue-status', status);
+    const session = verifySessionToken(token, env.SESSION_SECRET);
+    if (!session) {
+      next(new Error('Invalid or expired session token'));
+      return;
+    }
 
-      if (status.room) {
-        socket.emit('matchmaking:room-ready', status);
-      }
-    });
+    socket.data.session = session;
+    next();
+  });
+
+  io.on('connection', async (socket) => {
+    const session = socket.data.session as { sub: string; username: string };
+    const userId = session.sub;
+
+    logger.info({ socketId: socket.id, userId }, 'socket connected');
+    await socket.join(getUserRoom(userId));
+
+    const status = await matchmakingQueue.getStatus(userId);
+    socket.emit('matchmaking:queue-status', status);
+
+    if (status.room) {
+      socket.emit('matchmaking:room-ready', status);
+    }
 
     socket.on('room:subscribe', async (payload) => {
-      const parsed = roomSocketSchema.safeParse(payload);
+      const parsed = roomSubscribeSchema.safeParse(payload);
       if (!parsed.success) {
         socket.emit('room:error', { error: 'Invalid room subscribe payload' });
         return;
       }
 
       const room = roomManager.getRoom(parsed.data.roomId);
-      if (!room || !room.playerIds.includes(parsed.data.userId)) {
+      if (!room || !room.playerIds.includes(userId)) {
         socket.emit('room:error', { error: 'Room not found for this user' });
         return;
       }
@@ -303,7 +370,7 @@ export const buildApp = () => {
         return;
       }
 
-      const room = roomManager.toggleReady(parsed.data.roomId, parsed.data.userId);
+      const room = roomManager.toggleReady(parsed.data.roomId, userId);
       if (!room) {
         socket.emit('room:error', { error: 'Failed to update room readiness' });
         return;
@@ -319,7 +386,7 @@ export const buildApp = () => {
         return;
       }
 
-      const room = roomManager.movePlayer(parsed.data.roomId, parsed.data.userId, parsed.data.dx, parsed.data.dy);
+      const room = roomManager.movePlayer(parsed.data.roomId, userId, parsed.data.dx, parsed.data.dy);
       if (!room) {
         socket.emit('room:error', { error: 'Failed to move player in room' });
         return;
@@ -335,14 +402,14 @@ export const buildApp = () => {
         return;
       }
 
-      const attackResult = roomManager.attack(parsed.data.roomId, parsed.data.userId);
+      const attackResult = roomManager.attack(parsed.data.roomId, userId);
       if (!attackResult) {
         socket.emit('room:error', { error: 'Failed to resolve attack in room' });
         return;
       }
 
       io.to(getMatchRoom(parsed.data.roomId)).emit('room:attack-result', {
-        attackerId: parsed.data.userId,
+        attackerId: userId,
         hit: attackResult.hit,
         targetId: attackResult.targetId,
       });
@@ -366,7 +433,7 @@ export const buildApp = () => {
     });
 
     socket.on('disconnect', () => {
-      logger.info({ socketId: socket.id }, 'socket disconnected');
+      logger.info({ socketId: socket.id, userId }, 'socket disconnected');
     });
   });
 

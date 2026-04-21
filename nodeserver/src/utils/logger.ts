@@ -1,16 +1,18 @@
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, join } from 'node:path';
 
 import pino from 'pino';
 import pretty from 'pino-pretty';
 
 type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace';
 
-const nodeserverRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const resolveNodeserverRoot = () => {
+  const currentDirectory = process.cwd();
+  return basename(currentDirectory) === 'nodeserver' ? currentDirectory : join(currentDirectory, 'nodeserver');
+};
 
 const getLogDirectory = () => {
-  const logDirectory = join(nodeserverRoot, 'log');
+  const logDirectory = join(resolveNodeserverRoot(), 'log');
   mkdirSync(logDirectory, { recursive: true });
   return logDirectory;
 };

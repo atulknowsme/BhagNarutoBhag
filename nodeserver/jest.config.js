@@ -16,6 +16,7 @@ const config = {
       'ts-jest',
       {
         useESM: true,
+        tsconfig: '<rootDir>/tsconfig.json',
         diagnostics: {
           ignoreCodes: [151002],
         },
